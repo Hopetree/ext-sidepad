@@ -281,13 +281,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.7.0` ↔ `1.7.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.7.1` ↔ `1.7.1`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.7.0 && git push origin v1.7.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.7.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.7.1 && git push origin v1.7.1`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.7.1.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 

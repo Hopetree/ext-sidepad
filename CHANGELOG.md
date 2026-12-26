@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-27
+
+### 修复
+
+- 修复回收站「彻底删除」按钮与「恢复」按钮图标/文字不对齐：将 `.danger-ghost-btn` 纳入统一按钮基础样式（`inline-flex`、`align-items: center`、`justify-content: center`、`gap`、统一行高/过渡），使带图标的危险操作按钮与普通按钮对齐一致。
+
 ## [1.7.0] - 2026-12-26
 
 ### 新增
