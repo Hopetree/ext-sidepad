@@ -176,6 +176,7 @@ button:disabled {
 .primary-btn,
 .ghost-btn,
 .danger-btn,
+.danger-ghost-btn,
 .icon-btn {
   display: inline-flex;
   align-items: center;
