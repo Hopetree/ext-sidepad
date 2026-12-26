@@ -1,0 +1,41 @@
+# 贡献指南
+
+感谢你考虑改进 ext-sidepad。项目规模不大，目标是保持实现直接、可审计、可离线加载。
+
+## 开发环境
+
+- Node.js 20+（CI 使用 Node 22）用于静态校验、单元测试与打包；项目**没有运行时 npm 依赖**，无需 `npm install`。
+- 浏览器：Chromium 系（Chrome / Edge）116+。在 `edge://extensions` 或 `chrome://extensions` 开启开发人员模式后，直接「加载已解压的扩展程序」选择仓库根目录。
+- 修改后请在扩展管理页点击「重新加载」，并手动检查侧边栏、设置页与 Service Worker 控制台。
+
+```bash
+npm run validate   # manifest/权限/CSP/安全/资源/文档/工作流静态校验
+npm test           # node:test 单元测试
+npm run check      # validate + test
+npm run package    # 生成 dist/ext-sidepad-<manifest version>.zip 并验证 zip 布局
+```
+
+## 提交规范
+
+- 一个提交只做一件逻辑相关的事；提交信息使用祈使句简述目的（例如 `fix: handle empty category name`）。
+- 修改行为时同步更新测试、`README.md` 与 `CHANGELOG.md`（`Unreleased` 段落）。
+- 不在提交中包含 `dist/`、`node_modules/`、个人浏览器配置、真实 DataRoost Token 或任何密钥。
+- 版本号唯一来源是 `manifest.json` 的 `version`；不要在其他文件重复版本号。
+- 项目名固定为 `ext-sidepad`（目录名、`manifest.json` 的 `name`、README 标题、发布包 `ext-sidepad-<version>.zip` 必须一致），请勿翻译或另起名字。
+
+## 代码约定
+
+- 界面使用原生 HTML/CSS/ES Modules，不引入框架或构建步骤；需要新第三方库时优先选择 MIT 兼容许可证，将构建产物放入 `vendor/`，补充许可证文本、`vendor/README.md` 与 `THIRD_PARTY_NOTICES.md`，并且不得从远程 URL 加载代码。
+- 纯逻辑放在 `lib/` 并保持可在 Node 中直接测试（不依赖 DOM/chrome）；`background.js` 独占资料库写入、DataRoost SDK 状态与 `chrome.alarms`；页面只通过 `chrome.runtime.sendMessage` 与后台通信。
+- 禁止 `eval`、`new Function`、内联脚本、远程脚本、遥测或与功能无关的网络请求；`background.js` 不使用 `setInterval`（定时同步只用 `chrome.alarms`）。
+- 权限保持最小集合（`storage`、`alarms`、`contextMenus`、`sidePanel` 与 `http://127.0.0.1:8654/*`）；新增权限需在 PR 中说明必要性并更新 README。
+- Token 不得写入日志、状态摘要、导出备份或页面回显；仅保存在 `chrome.storage.local` 的配置键中。
+- 用户可见文案使用简体中文；用户数据一律用 `textContent`/安全 DOM API 渲染，Markdown 预览必须经过 DOMPurify。
+
+## 拉取请求检查清单
+
+- [ ] `npm run check` 通过；如改动打包相关文件，`npm run package` 通过。
+- [ ] 在 Chromium 浏览器重新加载扩展并验证相关界面与 Service Worker 无报错/警告。
+- [ ] 如改动 DataRoost 同步逻辑，按 README「验证清单」核对相关项目（离线/冲突/Token 失效等）。
+- [ ] 未提交真实 Token、密钥或个人数据；未修改无关文件。
+- [ ] 已更新文档与 `CHANGELOG.md`。

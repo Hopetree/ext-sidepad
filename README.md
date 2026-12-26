@@ -1,0 +1,239 @@
+# ext-sidepad
+
+常驻浏览器侧边栏的 Markdown 文本资料库（Manifest V3）。把需要对照的网页内容、临时文本和常用片段统一写成文本文档，支持自动保存、自定义分类、预览渲染、代码块校验/格式化/高亮、中文搜索与 JSON 备份；默认完全本地，可选接入 DataRoost 服务做本地优先的双向同步。
+
+> 默认不发起任何网络请求；只有你在设置页主动配置 DataRoost 后，扩展才会访问你填写的服务地址。
+
+## 功能
+
+- **侧边栏**：点击工具栏图标打开/收起；快捷键 `Alt+Shift+S` 唤起（可在 `chrome://extensions/shortcuts` 自定义）；窄侧边栏布局，浅色/深色跟随系统。
+- **统一文本文档**：所有内容都是 Markdown 文本文档，打开即等宽文本编辑、输入自动保存；顶部可随时在「编辑 / 预览」间切换，支持「复制全文」。
+- **分类管理**：可创建、重命名、删除分类；每篇文档归属一个分类（或未分类）。文档列表支持按分类筛选、置顶、搜索标题/正文/分类名；删除分类时其中的文档自动变为未分类，不会删除文档。
+- **Markdown 预览**：标题、列表、引用、链接（新标签打开）、表格、加粗、行内代码等（marked + DOMPurify 本地渲染，不执行不可信 HTML；预览中的远程图片会被替换为占位符，避免隐式联网）。
+- **代码块处理**：
+  - `json` / `yaml` / `xml` / `toml`：预览时自动校验并格式化缩进，等宽 + 语法高亮，右上角复制按钮复制**格式化后的内容**；解析失败时给出明确错误并回退显示原文（复制原文）。
+  - 其它语言（`shell` / `sql` / `ini` 等）：等宽 + 基础高亮 + 复制按钮。
+  - 未标注语言：原样等宽显示 + 复制按钮。
+  - 格式化只影响预览与复制结果，不改动 Markdown 源文本。
+- **网页右键保存**：选中网页文本 → 右键 →「将所选文本存入 ext-sidepad」，自动生成新文档（标题取选中文本首行，否则取时间，可在编辑器中修改）。
+- **本地优先与软删除**：数据保存在 `chrome.storage.local`；每条记录有稳定唯一 `id`、`createdAt`、`updatedAt`、`deleted`（及 `deletedAt`）。删除文档先进入回收站，可恢复或彻底删除。
+- **JSON 备份**：设置页可导出/导入 JSON 备份（包含文档、分类及回收站记录，不包含 DataRoost 配置与 Token）。导入按 ID 合并，同 ID 以 `updatedAt` 较新者为准。
+- **可选 DataRoost 同步**：在 Service Worker 中通过官方 DataRoost 同步 SDK 使用 `doc` 集合同步整个资料库；支持首次接入策略选择、离线 outbox、冲突副本、Token 失效提示与定时/手动/变更触发同步。详见下文。
+
+## 安装（加载已解压）
+
+要求 Chromium 系浏览器（Chrome / Edge 等）**116 或更高版本**（`chrome.sidePanel.open` 所需）。项目无需构建，仓库根目录就是可直接加载的扩展目录：
+
+1. 克隆仓库，或从 GitHub Release 下载 `ext-sidepad-<version>.zip` 并解压（解压后的目录中 `manifest.json` 位于根目录）。
+2. 打开 `edge://extensions` 或 `chrome://extensions`，开启「开发人员模式」。
+3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。
+4. 首次安装会自动打开设置页；点击工具栏上的 ext-sidepad 图标即可打开/收起侧边栏。
+
+本地打包（可选，用于验证发布包）：
+
+```bash
+npm run package   # 生成 dist/ext-sidepad-<manifest version>.zip
+```
+
+## 使用说明
+
+### 文档与分类
+
+- 点击「＋ 新建」创建空白文档并直接进入编辑；返回列表后可看到标题、摘要、分类标签、置顶标记与更新时间。
+- 编辑区为纯文本等宽字体，内容与标题输入后约 450 ms 自动保存；离开编辑器/切换页面时会立即落盘。
+- 分类栏包含「全部」「未分类」、各分类及「管理分类」入口；在某个分类筛选下新建文档会自动归入该分类。
+- 回收站中可恢复文档或彻底删除（彻底删除会同步删除 DataRoost 中的对应记录，无法恢复）。
+
+### 快捷键与右键菜单
+
+- 侧边栏唤起：默认 `Alt+Shift+S`，可在 `chrome://extensions/shortcuts` 修改；点击工具栏图标同样打开/收起。
+- 网页中选中文本后右键：「将所选文本存入 ext-sidepad」会保存为新文档并把侧边栏切到前台（若浏览器限制自动打开，图标会显示「新」角标提示已保存）。
+
+### 备份格式
+
+导出文件名为 `ext-sidepad-backup-YYYYMMDD-HHmmss.json`：
+
+```json
+{
+  "app": "ext-sidepad",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-26T13:37:02.000Z",
+  "records": [
+    {
+      "id": "文档或分类的 UUID / 冲突副本 ID",
+      "kind": "document",
+      "title": "标题",
+      "body": "Markdown 源文本",
+      "categoryId": "分类 ID 或 null",
+      "pinned": false,
+      "createdAt": "2026-12-26T13:00:00.000Z",
+      "updatedAt": "2026-12-26T13:30:00.000Z",
+      "deleted": false,
+      "deletedAt": null
+    }
+  ]
+}
+```
+
+分类记录的 `kind` 为 `category`，使用 `name` 字段。软删除记录（`deleted: true`）会保留在备份中；DataRoost 配置与 Token 永远不会写入备份。
+
+## DataRoost 同步（可选）
+
+未配置 DataRoost 时，扩展不会发起任何网络请求，所有本地功能可用；同步是可选的。
+
+### 服务端准备
+
+1. 启动 DataRoost（默认 `http://127.0.0.1:8654`），确认 `GET /api/v1/health` 返回 `{"status":"ok",...}`。
+2. 在 DataRoost 管理台 `http://127.0.0.1:8654/admin/` 的「客户端」中新建客户端：
+   - 类型选「浏览器扩展」；集合权限建议勾选本扩展使用的集合（默认 `ext.sidepad.data`）；提交后一次性显示的 `dr_...` Token 请立即保存。
+   - 集合可预先在「集合管理」以 `doc` 模式创建，也可由 SDK 首次 `initialize()` 自动创建（集合模式创建后不可修改）。
+   - 也可用命令行创建 Token（`--collection` 可重复）：
+
+     ```bash
+     python3.12 -B -m dataroost create-token \
+       --name "ext-sidepad" --kind extension --collection ext.sidepad.data
+     ```
+
+### 扩展内配置
+
+打开设置页（侧边栏右上角齿轮或扩展管理页的「扩展程序选项」）：
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| 服务地址（`baseUrl`） | `http://127.0.0.1:8654` | 必须与 `manifest.json` 的 `host_permissions` 匹配；以 `http://` / `https://` 开头 |
+| 客户端 Token | 无 | `dr_` 开头；仅保存在 `chrome.storage.local` 的 `sidepad:dataroost-config`，不回显、不写日志、不导出 |
+| 集合名 | `ext.sidepad.data` | 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`；固定 `doc` 模式，创建后不可修改 |
+| 定时同步间隔 | 5 分钟 | 0.5（Chrome/Edge 120+ 最小 30 秒）/ 1 / 5 / 15 / 30 / 60 分钟；旧内核自动按 1 分钟执行 |
+
+点击「保存并连接」后立即尝试连接并同步；「立即同步」可手动触发；「断开并清除配置」会移除 Token、同步配置与本地 SDK 缓存（不影响本地文档与分类）。
+
+**自定义服务地址**：`manifest.json` 仅声明 `http://127.0.0.1:8654/*` 的 host 权限。若通过 HTTPS、局域网 IP 或其它端口访问 DataRoost，请在 `manifest.json` 的 `host_permissions` 加入对应来源（如 `http://192.168.1.10:8654/*`）并重新加载扩展；设置页会实时提示当前地址是否已被授权。缺失权限时扩展进入「缺权限」状态并给出说明，本地编辑仍可用。
+
+### 同步设计
+
+- **唯一同步入口**：同步 SDK 客户端、`chrome.alarms` 监听与同步状态全部在 Background Service Worker（`background.js`，ES module）中；侧边栏与设置页只通过 `chrome.runtime.sendMessage` 通信。
+- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
+- **本地存储**：
+  - 业务资料库：`sidepad:library`（`chrome.storage.local`，本地优先，DataRoost 未配置/不可用时照常读写）。
+  - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
+  - 状态摘要：`sidepad:dataroost-status`（不含 Token）。
+  - SDK 状态/outbox/游标：由 `adapters.chromeStorage({ name })` 保存在 `dataroost:sidepad-<hash>-<collection>:state`；适配器名称按「服务地址 + 集合名」哈希生成，Token 轮换保留同步状态，切换地址或集合时清理旧的 SDK 缓存。
+- **触发方式**：安装/启动（`runtime.onInstalled` / `onStartup`）、`chrome.alarms` 周期、业务数据变化防抖（约 1.2 秒）、手动同步。不使用 `setInterval`，不依赖 Service Worker 常驻内存；监听器在脚本顶层同步注册。
+- **首次接入**：未初始化时先把本地资料库写入 SDK 本地状态，再调用不传策略的 `initialize()`：
+  - 只有一侧有数据：SDK 自动按 `merge` 处理并完成初始化。
+  - 本地与服务器都有存活数据：SDK 抛出 `strategy_required`，扩展停在「待初始化」且不修改两侧数据；设置页要求用户显式选择：
+    - **合并（推荐）**：保留两侧数据；同一 `doc` 记录两侧都有不同修改时生成冲突副本（ID 含 `~conflict~`），原记录采用服务器版本。
+    - **以服务器为准**：二次确认（复选框 + 确认按钮）后丢弃本地该集合的数据与待推送修改，完全采用服务器快照；服务器为空时本地资料库会被清空，建议先导出备份。
+- **冲突副本**：监听 SDK `conflict` 事件并记录在状态摘要中；冲突副本作为带「冲突副本」标记的新文档进入资料库并上传服务器，侧边栏与设置页都会提示；可手动清除提示（副本记录保留）。
+- **重同步与失败项**：`resync_required` 由 SDK 自动全量重同步（本地未推送修改按协议保留或生成冲突副本）；`invalid_payload` / `payload_too_large`（单条默认 512 KiB）等不可重试错误会标记失败并在设置页展示，可修改/删除记录后自动重试或点击「重试失败项」。
+- **Token 失效**：遇到 401 `auth_error`（无效、过期、被吊销或轮换）时立即清空缓存的 SDK client，状态变为「需重新配置 Token」，设置页与侧边栏提示重新填写；重新保存有效 Token 后恢复同步（期间本地编辑保留并在恢复后推送）。
+- **常见错误提示**：`forbidden`（集合不在 Token 白名单）、`collection_mode_mismatch`（同名集合模式不是 `doc`）、`network_error`/`timeout`（服务不可用，进入离线状态并自动重试）、`host_permission_missing`（地址未在 manifest 授权）、`protocol_mismatch`（SDK 与服务端协议不兼容）。
+
+### 验证清单（手动）
+
+1. `edge://extensions` / `chrome://extensions` 开启开发者模式，加载已解压的扩展目录。
+2. 设置页填写服务地址、Token、集合名、间隔并保存；确认拉取到服务器已有数据或成功创建集合。
+3. 新建/修改文档，确认本地立即保存且服务端出现对应记录或版本更新。
+4. 断开服务（或 DevTools Offline）后修改文档：本地可读写；恢复连接后同步，outbox 自动补齐。
+5. 等待一个同步周期（不点击任何按钮），确认状态摘要中的定时同步次数/上次定时触发时间更新。
+6. 用另一个客户端或管理台修改同一记录，确认扩展拉取变更；同一文档并发修改时生成并展示冲突副本。
+7. 在管理台轮换/吊销 Token，确认扩展提示重新配置 Token；重新填写后恢复同步。
+8. 在扩展管理页检查 Service Worker 控制台无异常；检查 `chrome.storage.local` 中 Token 仅存在于配置键且未写入日志。
+
+## 权限与隐私
+
+| 权限 | 用途 |
+| --- | --- |
+| `storage` | 保存文档/分类、配置、状态与 SDK 同步状态于 `chrome.storage.local` |
+| `alarms` | 周期同步（`chrome.alarms`，最小 0.5 分钟，旧内核 1 分钟） |
+| `contextMenus` | 网页选中文本右键保存为文档 |
+| `sidePanel` | 侧边栏界面与 `sidePanel.open()` |
+| `host_permissions: http://127.0.0.1:8654/*` | 仅访问默认 DataRoost 服务地址；未配置时不会使用 |
+
+- 不申请 `tabs`、`scripting`、`downloads`、`clipboardWrite` 等额外权限：打开/收起侧边栏与读取当前窗口使用 `sidePanel` / `commands` 及无敏感字段的标签页信息；复制使用用户手势下的 `navigator.clipboard.writeText`（失败时回退 `execCommand('copy')`）；导出备份通过 Blob + `<a download>`。
+- 无远程代码、无 `eval` / `new Function`、无内联脚本；CSP 为 `script-src 'self'; object-src 'self'`。第三方库全部本地打包并有许可证文本（`THIRD_PARTY_NOTICES.md`）。
+- 无遥测、无统计、无广告；预览中的 Markdown 远程图片会被替换为占位符，不静默发起请求。
+- Token 仅保存在本机 `chrome.storage.local`；不会写入日志、状态摘要、导出备份或页面回显。请勿把真实 Token 提交到仓库或 issue。
+
+## 技术选型与工程结构
+
+按功能规模选择**原生实现、零运行时依赖**：没有框架、打包器或运行时 npm 依赖，仓库根目录直接是可加载扩展，便于审计与离线加载。
+
+- 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`。
+- 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
+- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、host 权限判断、适配器命名）、`lib/constants.js`。
+- 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
+- 同步：本地打包 DataRoost Sync SDK 0.2.0（`vendor/dataroost-sync.esm.js`，来源与许可证见 `vendor/README.md`）。
+- 测试：Node 内置 `node:test`，无测试框架依赖；`scripts/validate.mjs` 做 manifest/权限/CSP/禁 eval/本地资源/Token 泄漏/文档与工作流静态校验；`scripts/package.mjs` 打包并校验 zip 布局。
+- CI：GitHub Actions（`ubuntu-latest` + Node 22），无第三方发布 Action，使用官方 `gh` CLI 创建 Release。
+
+```text
+ext-sidepad/
+├── manifest.json              # MV3 清单（version 唯一来源）
+├── background.js              # Service Worker：本地库、DataRoost SDK、alarms、右键、消息
+├── sidepanel.html/.css        # 侧边栏页面与样式
+├── options.html/.css          # 设置页（同步配置/状态/备份/快捷键）
+├── css/base.css               # 共享设计变量与控件样式
+├── js/
+│   ├── sidepanel.js           # 侧边栏应用逻辑
+│   ├── options.js             # 设置页逻辑
+│   ├── markdown.js            # Markdown 预览渲染与代码块增强
+│   ├── code-format.js         # JSON/YAML/XML/TOML 校验格式化与高亮
+│   └── clipboard.js           # 剪贴板复制与按钮反馈
+├── lib/                       # 纯逻辑模块（可在 Node 中测试）
+│   ├── constants.js
+│   ├── config.js
+│   ├── records.js
+│   └── query.js
+├── vendor/                    # 本地打包的第三方库、许可证与来源说明
+├── icons/                     # 16/32/48/128 PNG 图标
+├── tests/                     # node:test 单元测试
+├── scripts/
+│   ├── validate.mjs           # 静态校验
+│   └── package.mjs            # 生成并验证发布 zip
+├── .github/workflows/ci.yml   # 校验、测试、打包、artifact、tag Release
+├── README.md / CONTRIBUTING.md / SECURITY.md / CODE_OF_CONDUCT.md
+├── CHANGELOG.md / LICENSE / THIRD_PARTY_NOTICES.md
+└── package.json               # 仅脚本（无依赖、无 version）
+```
+
+## 开发与测试
+
+需要 Node.js 20+（CI 使用 Node 22），无需 `npm install`：
+
+```bash
+npm test             # node --test tests/*.test.js
+npm run validate     # manifest/权限/CSP/代码安全/文档/工作流静态校验
+npm run check        # validate + test
+npm run package      # 生成 dist/ext-sidepad-<version>.zip 并校验 zip 内容
+```
+
+修改代码后请重新在浏览器扩展管理页点击「重新加载」并手动验证侧边栏与设置页。贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 流水线与发布
+
+`.github/workflows/ci.yml`：
+
+- `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包，并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.0.0` ↔ `1.0.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+
+发布新版本：
+
+1. 修改 `manifest.json` 的 `version`（唯一版本来源）与 `CHANGELOG.md`。
+2. 提交后打 tag 并推送：`git tag v1.0.0 && git push origin v1.0.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.0.0.zip`，解压后在扩展管理页加载解压目录即可。
+
+## 设计假设与限制
+
+- 按最终简化需求，不区分「速查资料 / 草稿 / 命令库」模块；所有内容统一为 Markdown 文本文档，用分类（单篇文档最多一个分类）管理。
+- 分类删除为软删除并保留删除标记参与同步，但界面不提供分类回收站；删除分类会把其下文档改为未分类。
+- 右键菜单只保留一个保存入口（「将所选文本存入 ext-sidepad」）；新文档默认未分类，可在编辑器内选择分类。
+- 预览不加载远程图片（避免扩展在未主动联网时发请求），也不支持 HTML 原样渲染；链接仅允许 `http`、`https`、`mailto`。
+- 代码块格式化使用本地库：JSON 原生解析/序列化；YAML 使用 js-yaml（`lineWidth: -1`，键顺序保持）；XML 使用 DOMParser 校验并做 2 空格缩进（保留 `<?xml ...?>` 声明）；TOML 使用 smol-toml 的 parse/stringify。格式化不保证保留注释（YAML/TOML 解析后重排会丢失注释），这是格式化预览的预期行为，源文本不会被修改。
+- 同步集合固定为 `doc` 模式；连接配置（地址/Token/集合名/间隔）只保存在本机，不参与同步（避免 Token 进入同步数据）。
+- 自定义非默认 DataRoost 地址需要手动扩展 `manifest.json` 的 `host_permissions`（按 DataRoost 对接指南要求的最小权限方式），未授权时给出明确提示并保持本地可用。
+- 仅面向 Chromium 系桌面浏览器（Chrome / Edge）；未针对 Firefox / Safari 做适配与验证。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 ext-sidepad contributors。第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
