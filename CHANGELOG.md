@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-27
+
+### 文档
+
+- README 新增「界面截图」区域，加入 `docs/screenshots/sidepanel-edit.png`（编辑模式：行号、自动换行、复制）与 `docs/screenshots/sidepanel-preview.png`（预览模式：Markdown 渲染、JSON 代码块格式化）示例截图。
+- `scripts/validate.mjs` 增加 README 截图引用与图片文件存在性检查；同步更新 README 发布示例与 `SECURITY.md` 版本号至 `1.11.3`。
+
 ## [1.11.2] - 2026-12-27
 
 ### 调整

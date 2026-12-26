@@ -368,6 +368,10 @@ if (exists('README.md')) {
       /\|\s*分类（`category`）\s*\|\s*`category`\s*\|/.test(readme),
     'README.md must contain the kind -> prefix table for document/category',
   )
+  for (const shot of ['docs/screenshots/sidepanel-edit.png', 'docs/screenshots/sidepanel-preview.png']) {
+    ok(readme.includes(shot), `README.md must reference screenshot ${shot}`)
+    ok(exists(shot) && fs.statSync(path.join(ROOT, shot)).size > 1024, `missing README screenshot ${shot}`)
+  }
 }
 
 if (exists('package.json')) {

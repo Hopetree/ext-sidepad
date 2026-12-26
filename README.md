@@ -6,6 +6,14 @@
 >
 > 默认不发起任何网络请求；只有你在设置页主动配置 DataRoost 后，扩展才会访问你填写的服务地址。
 
+## 界面截图
+
+以下截图使用示例数据，均为 360px 宽侧边栏、浅色主题（界面同时支持深色主题）：
+
+| 编辑模式（行号 / 自动换行 / 复制） | 预览模式（Markdown 渲染 / 代码块格式化） |
+| --- | --- |
+| <img src="docs/screenshots/sidepanel-edit.png" alt="SidePad 编辑模式截图：行号、自动换行与复制按钮" width="330"> | <img src="docs/screenshots/sidepanel-preview.png" alt="SidePad 预览模式截图：Markdown 渲染与 JSON 代码块格式化" width="330"> |
+
 ## 功能
 
 - **侧边栏**：点击工具栏图标打开/收起；快捷键 `Alt+Shift+S` 唤起（可在 `chrome://extensions/shortcuts` 自定义）；窄侧边栏布局，浅色/深色跟随系统。
@@ -300,13 +308,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.2` ↔ `1.11.2`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.3` ↔ `1.11.3`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.11.2 && git push origin v1.11.2`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.2.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.11.3 && git push origin v1.11.3`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.3.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
