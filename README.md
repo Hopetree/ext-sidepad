@@ -9,7 +9,7 @@
 ## 功能
 
 - **侧边栏**：点击工具栏图标打开/收起；快捷键 `Alt+Shift+S` 唤起（可在 `chrome://extensions/shortcuts` 自定义）；窄侧边栏布局，浅色/深色跟随系统。
-- **统一文本文档**：所有内容都是 Markdown 文本文档，打开即等宽文本编辑、输入自动保存；顶部可随时在「编辑 / 预览」间切换，支持「复制全文」。
+- **统一文本文档**：所有内容都是 Markdown 文本文档，打开即等宽文本编辑、输入停止 2 秒后自动保存；`Tab` 键缩进 4 个空格（支持多行选中整体缩进与 `Shift+Tab` 反缩进）；编辑区提供「自动换行」勾选框（默认开启）；顶部可随时在「编辑 / 预览」间切换，支持「复制全文」。
 - **分类管理**：可创建、重命名、删除分类；每篇文档归属一个分类（或未分类）。文档列表支持按分类筛选、置顶、搜索标题/正文/分类名；删除分类时其中的文档自动变为未分类，不会删除文档。
 - **Markdown 预览**：标题、列表、引用、链接（新标签打开）、表格、加粗、行内代码等（marked + DOMPurify 本地渲染，不执行不可信 HTML；预览中的远程图片会被替换为占位符，避免隐式联网）。
 - **代码块处理**：
@@ -47,6 +47,8 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 
 - 点击「＋ 新建」创建空白文档并直接进入编辑；返回列表后可看到标题、摘要、分类标签、置顶标记与更新时间。
 - 编辑区为纯文本等宽字体；标题与正文采用 **2 秒防抖自动保存**——停止输入满 2 秒才写入本地，编辑过程中不会频繁保存，输入框失焦也不会提前保存。切换预览、返回列表、删除、分类/置顶操作、隐藏或关闭页面时会先保存待保存内容，避免丢失修改。
+- **Tab 缩进**：在正文编辑区按 `Tab` 插入 **4 个空格**（不再切换焦点）；选中多行时按 `Tab` 为每个选中行缩进 4 个空格；`Shift+Tab` 反缩进（每行移除最多 4 个行首空格或一个制表符）。插入/缩进会触发现有自动保存防抖。
+- **自动换行**：编辑区右上角提供「自动换行」自定义勾选框，**默认开启**；取消勾选后正文不自动换行、长行横向滚动。该偏好保存在本机 `chrome.storage.local` 的 `sidepad:editor-prefs`（不参与 DataRoost 同步），重新打开/重载后保持。
 - 分类栏包含「全部」「未分类」、各分类及「管理分类」入口；在某个分类筛选下新建文档会自动归入该分类。
 - 回收站中可恢复文档或彻底删除（彻底删除会同步删除 DataRoost 中的对应记录，无法恢复）。
 
@@ -181,6 +183,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
   - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
   - 状态摘要：`sidepad:dataroost-status`（不含 Token）：`state` 取值为 `unconfigured / idle / syncing / synced / offline / needs_init / needs_reauth / permission_denied / error / synced_with_errors`，并包含 `localChangesPending`、`pendingCount`、`failedCount`、`timerSyncCount`、`lastTimerAt`、`conflicts` 等字段。
   - SDK 状态/outbox/游标：由 `adapters.chromeStorage({ name })` 保存在 `dataroost:sidepad-<hash>-<collection>:state`；适配器名称按「服务地址 + 集合名」哈希生成，Token 轮换保留同步状态，切换地址或集合时清理旧的 SDK 缓存。
+  - 编辑器偏好：`sidepad:editor-prefs`（`{ wrap: true | false }`，默认 `wrap: true`，仅本机保存，不参与同步）。
 
 ### 验证清单（手动）
 
@@ -214,7 +217,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 - 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`；所有下拉选择统一使用共享的可访问自定义组件 `js/dropdown.js`（支持鼠标、键盘方向键/Enter/Escape/首字匹配与 ARIA 状态），图标使用内联 SVG，浅色/深色样式一致。
 - 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
-- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、host 权限判断、适配器命名）、`lib/constants.js`。
+- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、host 权限判断、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
 - 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
 - 同步：本地打包 DataRoost Sync SDK 0.2.0（`vendor/dataroost-sync.esm.js`，来源与许可证见 `vendor/README.md`）。
 - 测试：Node 内置 `node:test`，无测试框架依赖；`scripts/validate.mjs` 做 manifest/权限/CSP/禁 eval/本地资源/Token 泄漏/文档与工作流静态校验；`scripts/package.mjs` 打包并校验 zip 布局。
@@ -237,6 +240,7 @@ ext-sidepad/
 ├── lib/                       # 纯逻辑模块（可在 Node 中测试）
 │   ├── constants.js
 │   ├── config.js
+│   ├── editor.js              # Tab/Shift+Tab 4 空格缩进逻辑
 │   ├── records.js
 │   └── query.js
 ├── vendor/                    # 本地打包的第三方库、许可证与来源说明
@@ -277,13 +281,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.6.0` ↔ `1.6.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.7.0` ↔ `1.7.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.6.0 && git push origin v1.6.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.6.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.7.0 && git push origin v1.7.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.7.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
