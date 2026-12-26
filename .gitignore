@@ -1,0 +1,14 @@
+# Build output
+dist/
+node_modules/
+
+# Local tooling
+.DS_Store
+*.log
+*.tmp
+.env
+.env.*
+
+# Editors
+.idea/
+.vscode/

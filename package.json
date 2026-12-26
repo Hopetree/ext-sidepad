@@ -1,0 +1,16 @@
+{
+  "name": "ext-sidepad",
+  "private": true,
+  "description": "Manifest V3 side panel notepad with categories and optional DataRoost sync",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "validate": "node scripts/validate.mjs",
+    "package": "node scripts/package.mjs",
+    "check": "npm run validate && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
