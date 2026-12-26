@@ -108,14 +108,14 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| 服务地址（`baseUrl`） | `http://127.0.0.1:8654` | 必须与 `manifest.json` 的 `host_permissions` 匹配；以 `http://` / `https://` 开头 |
+| 服务地址（`baseUrl`） | `http://127.0.0.1:8654` | 支持任意 `http://` / `https://` 地址（域名、IP、端口、HTTPS、反向代理）；默认地址已在 `host_permissions` 预授权，其它地址保存时按实际来源请求可选站点权限 |
 | 客户端 Token | 无 | `dr_` 开头；仅保存在 `chrome.storage.local` 的 `sidepad:dataroost-config`，不回显、不写日志、不导出 |
 | 集合名 | `ext.sidepad.data` | 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`；固定 `doc` 模式，创建后不可修改 |
 | 定时同步间隔 | 5 分钟 | 自定义下拉选择：1 / 5 / 15 / 30 / 60 分钟。旧配置中的其它合法值（0.5–60，例如 2.5）会作为额外选项保留显示；Chrome/Edge 120+ 最小周期 0.5 分钟，旧内核自动按 1 分钟执行 |
 
 点击「保存并连接」后立即尝试连接并同步；「立即同步」可手动触发；「断开并清除配置」会移除 Token、同步配置与本地 SDK 缓存（不影响本地文档与分类）。
 
-**自定义服务地址**：`manifest.json` 仅声明 `http://127.0.0.1:8654/*` 的 host 权限。若通过 HTTPS、局域网 IP 或其它端口访问 DataRoost，请在 `manifest.json` 的 `host_permissions` 加入对应来源（如 `http://192.168.1.10:8654/*`）并重新加载扩展；设置页会实时提示当前地址是否已被授权。缺失权限时扩展进入「缺权限」状态并给出说明，本地编辑仍可用。
+**任意服务地址（无需改 manifest）**：`manifest.json` 的 `host_permissions` 仅预置默认地址 `http://127.0.0.1:8654/*`（开箱即用、无需弹窗），同时声明 `optional_host_permissions: ["http://*/*", "https://*/*"]`。填写其它地址（HTTPS、局域网 IP、其它端口或反向代理）并点击「保存并连接」时，浏览器会弹出确认框，请求**该地址 origin** 的站点访问权限；拒绝则不保存配置，允许后立即保存并同步。切换地址成功后会移除旧的可选来源权限（默认地址权限保留）。也可随时在扩展管理页的站点访问权限中撤销；权限缺失时扩展进入 `permission_denied` 并提示重新保存地址并允许访问，本地编辑仍可用。设置页会实时显示当前地址是否已授权。
 
 ### 数据同步机制
 
@@ -154,7 +154,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 #### 一轮同步的执行流程
 
 1. 读取配置与状态；未配置直接返回「本地」；`needs_reauth` 直接提示重新配置 Token。
-2. 检查 `manifest.json` 的 `host_permissions` 是否覆盖服务地址；缺失时进入 `permission_denied` 并提示（本地功能不受影响）。
+2. 通过 `chrome.permissions.contains` 检查该服务地址 origin 的运行期站点权限（默认地址由 `host_permissions` 自动覆盖，其它地址来自可选权限授权）；缺失时进入 `permission_denied` 并提示在设置页重新保存地址并允许访问（本地功能不受影响）。
 3. 复用或创建 SDK client（`createClient` + `adapters.chromeStorage`）；所有同步与本地写入在 Service Worker 的串行队列中执行，避免并发覆盖。
 4. 若集合尚未初始化：先把本地资料库写入 SDK 本地状态，再调用不带策略的 `initialize()`——只有一侧有数据时自动按 `merge` 完成；两侧都有存活数据时抛出 `strategy_required`，状态置为「待初始化」且不修改两侧数据。
 5. 若已初始化：先处理待彻底删除队列，并把本地资料库中尚未进入 SDK outbox 或更新的记录写入 SDK。
@@ -204,7 +204,8 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 | `alarms` | 周期同步（`chrome.alarms`，最小 0.5 分钟，旧内核 1 分钟） |
 | `contextMenus` | 网页选中文本右键保存为文档 |
 | `sidePanel` | 侧边栏界面与 `sidePanel.open()` |
-| `host_permissions: http://127.0.0.1:8654/*` | 仅访问默认 DataRoost 服务地址；未配置时不会使用 |
+| `host_permissions: http://127.0.0.1:8654/*` | 仅预授权默认 DataRoost 服务地址（开箱即用，不弹权限请求） |
+| `optional_host_permissions: http://*/*, https://*/*` | 不默认授予；仅在设置页保存非默认 DataRoost 地址时，按该地址的精确 origin（如 `http://192.168.1.50:8654/*`）请求用户授权；切换地址后释放旧的可选来源 |
 
 - 不申请 `tabs`、`scripting`、`downloads`、`clipboardWrite` 等额外权限：打开/收起侧边栏与读取当前窗口使用 `sidePanel` / `commands` 及无敏感字段的标签页信息；复制使用用户手势下的 `navigator.clipboard.writeText`（失败时回退 `execCommand('copy')`）；导出备份通过 Blob + `<a download>`。
 - 无远程代码、无 `eval` / `new Function`、无内联脚本；CSP 为 `script-src 'self'; object-src 'self'`。第三方库全部本地打包并有许可证文本（`THIRD_PARTY_NOTICES.md`）。
@@ -217,7 +218,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 - 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`；所有下拉选择统一使用共享的可访问自定义组件 `js/dropdown.js`（支持鼠标、键盘方向键/Enter/Escape/首字匹配与 ARIA 状态），图标使用内联 SVG，浅色/深色样式一致。
 - 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
-- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、host 权限判断、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
+- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、origin 权限模式、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
 - 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
 - 同步：本地打包 DataRoost Sync SDK 0.2.0（`vendor/dataroost-sync.esm.js`，来源与许可证见 `vendor/README.md`）。
 - 测试：Node 内置 `node:test`，无测试框架依赖；`scripts/validate.mjs` 做 manifest/权限/CSP/禁 eval/本地资源/Token 泄漏/文档与工作流静态校验；`scripts/package.mjs` 打包并校验 zip 布局。
@@ -281,13 +282,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.9.0` ↔ `1.9.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.10.0` ↔ `1.10.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.9.0 && git push origin v1.9.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.9.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.10.0 && git push origin v1.10.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.10.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
@@ -297,7 +298,7 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 - 预览不加载远程图片（避免扩展在未主动联网时发请求），也不支持 HTML 原样渲染；链接仅允许 `http`、`https`、`mailto`。
 - 代码块格式化使用本地库：JSON 原生解析/序列化；YAML 使用 js-yaml（`lineWidth: -1`，键顺序保持）；XML 使用 DOMParser 校验并做 2 空格缩进（保留 `<?xml ...?>` 声明）；TOML 使用 smol-toml 的 parse/stringify。格式化不保证保留注释（YAML/TOML 解析后重排会丢失注释），这是格式化预览的预期行为，源文本不会被修改。
 - 同步集合固定为 `doc` 模式；连接配置（地址/Token/集合名/间隔）只保存在本机，不参与同步（避免 Token 进入同步数据）。
-- 自定义非默认 DataRoost 地址需要手动扩展 `manifest.json` 的 `host_permissions`（按 DataRoost 对接指南要求的最小权限方式），未授权时给出明确提示并保持本地可用。
+- 支持任意 DataRoost 地址：默认地址由 `host_permissions` 预授权；其它地址使用 `optional_host_permissions` 在保存时按实际 origin 请求运行期授权，不需要改 manifest 或重载扩展；拒绝或撤销授权时给出明确提示并保持本地可用。
 - 仅面向 Chromium 系桌面浏览器（Chrome / Edge）；未针对 Firefox / Safari 做适配与验证。
 
 ## 许可证

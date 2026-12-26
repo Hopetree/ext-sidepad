@@ -2,7 +2,7 @@
 
 ## 支持的版本
 
-只有 `main` 分支上的最新版本（以及最新 GitHub Release）接收安全修复。当前版本为 `1.9.0`。
+只有 `main` 分支上的最新版本（以及最新 GitHub Release）接收安全修复。当前版本为 `1.10.0`。
 
 ## 报告漏洞
 
@@ -19,7 +19,7 @@
 
 ## 安全边界与已知设计
 
-- 扩展默认完全本地，仅在用户配置 DataRoost 后才访问所填写的服务地址；`host_permissions` 仅包含 `http://127.0.0.1:8654/*`，其它地址需要用户显式修改 manifest 并重载。
+- 扩展默认完全本地，仅在用户配置 DataRoost 后才访问所填写的服务地址；`host_permissions` 仅预授权默认地址 `http://127.0.0.1:8654/*`，其它任意地址通过 `optional_host_permissions` 在用户保存配置时由浏览器弹窗按实际 origin 授权，用户可拒绝或随时在扩展管理页撤销；切换地址后旧的可选来源权限会被释放。
 - DataRoost 客户端 Token 保存在 `chrome.storage.local` 的 `sidepad:dataroost-config` 中（这是运行所需），不会写入日志、状态摘要、导出备份或页面回显。请注意：能够读取该浏览器配置文件或同一浏览器用户下扩展存储的本地攻击者可以获取 Token，这是浏览器扩展本地存储模型的固有限制。
 - 文档内容属于用户本地数据；Markdown 预览通过 DOMPurify 清洗且不使用 `eval` / `new Function`，预览中的远程图片不会加载，链接仅允许 `http`、`https`、`mailto`。
 - 扩展不向任何第三方发送遥测或数据；导入/导出完全在本地完成。

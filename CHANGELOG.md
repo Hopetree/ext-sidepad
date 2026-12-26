@@ -4,7 +4,21 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-27
+
+### 变更
+
+- 支持任意 DataRoost 地址（无需修改 manifest 或重载扩展）：
+  - `host_permissions` 仅保留默认地址 `http://127.0.0.1:8654/*`（默认地址开箱即用、无权限弹窗）。
+  - 新增 `optional_host_permissions: ["http://*/*", "https://*/*"]`；设置页保存非默认地址时通过 `chrome.permissions.request` 按该地址的精确 origin 请求浏览器授权，拒绝则不保存配置。
+  - 后台通过 `chrome.permissions.contains` 做运行期检查，缺少站点权限时进入 `permission_denied` 并提示重新保存地址并允许访问，本地功能不受影响；设置页监听 `chrome.permissions.onAdded/onRemoved` 实时更新权限提示与状态。
+  - 切换地址成功后自动释放旧的可选来源权限（默认 `host_permissions` 保留）；`hostPermissionCovers` 用于判断默认预授权地址。
+  - 状态摘要新增 `hostPermission`（运行期真实授权）与 `optionalHostPermissions`；设置页事项与提示同步更新。
+- 静态校验更新为要求 `host_permissions` 仅默认地址、`optional_host_permissions` 支持任意 http/https 来源，并检查 options 运行期申请/释放权限与后台运行期检查。
+- 更新 README、SECURITY、CONTRIBUTING 的权限说明与“任意地址”配置方式；版本号升至 `1.10.0`。
+
 ## [1.9.0] - 2026-12-27
+
 
 ### 变更
 

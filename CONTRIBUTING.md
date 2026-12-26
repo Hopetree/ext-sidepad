@@ -33,7 +33,7 @@ npm run package    # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<m
 - 纯逻辑放在 `lib/` 并保持可在 Node 中直接测试（不依赖 DOM/chrome）；`background.js` 独占资料库写入、DataRoost SDK 状态与 `chrome.alarms`；页面只通过 `chrome.runtime.sendMessage` 与后台通信。
 - 禁止 `eval`、`new Function`、内联脚本、远程脚本、遥测或与功能无关的网络请求；`background.js` 不使用 `setInterval`（定时同步只用 `chrome.alarms`）。
 - 同步触发遵循「本地优先、延迟联网」：本地编辑/分类/删除/导入等只写本地资料库和 SDK 本地 outbox，并标记 `localChangesPending`，**不得**因数据变化直接触发网络同步；联网同步只允许由定时 alarm、手动同步、安装/启动、保存配置、首次接入初始化和重试失败项触发（详见 README「数据同步机制」）。
-- 权限保持最小集合（`storage`、`alarms`、`contextMenus`、`sidePanel` 与 `http://127.0.0.1:8654/*`）；新增权限需在 PR 中说明必要性并更新 README。
+- 权限保持最小集合：`permissions` 仅 `storage`、`alarms`、`contextMenus`、`sidePanel`；`host_permissions` 仅默认 DataRoost 地址 `http://127.0.0.1:8654/*`，任意其它地址通过 `optional_host_permissions: ["http://*/*", "https://*/*"]` 在设置页保存时按实际 origin 运行期请求（`chrome.permissions.request`），切换地址后释放旧的可选权限；不要预授权宽泛 host 权限，也不要写死其它地址。新增权限需在 PR 中说明必要性并更新 README。
 - Token 不得写入日志、状态摘要、导出备份或页面回显；仅保存在 `chrome.storage.local` 的配置键中。
 - 用户可见文案使用简体中文；用户数据一律用 `textContent`/安全 DOM API 渲染，Markdown 预览必须经过 DOMPurify。
 - 下拉控件统一使用 `js/dropdown.js` 的自定义组件，不使用原生 `<select>`（`npm run validate` 会检查）；图标使用内联 SVG，保持浅色/深色主题与禁用态样式一致。
