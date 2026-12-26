@@ -44,7 +44,23 @@
 
             <div class="field">
               <label class="field-label" for="token">客户端 Token</label>
-              <input id="token" class="text-input" type="password" placeholder="dr_..." spellcheck="false" autocomplete="new-password" />
+              <div class="input-with-action">
+                <input id="token" class="text-input" type="password" placeholder="dr_..." spellcheck="false" autocomplete="new-password" />
+                <button
+                  id="token-toggle"
+                  class="input-action"
+                  type="button"
+                  aria-label="显示 Token"
+                  title="显示 Token"
+                  aria-pressed="false"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                    <path class="eye-slash" d="M4 4l16 16"></path>
+                  </svg>
+                </button>
+              </div>
               <p class="field-hint">
                 在 DataRoost 管理台「客户端」创建（类型选「浏览器扩展」），以 <code>dr_</code> 开头；建议只勾选本扩展使用的集合。
                 <span id="token-state" class="token-state"></span>
@@ -60,15 +76,8 @@
                 </p>
               </div>
               <div class="field">
-                <label class="field-label" for="interval">定时同步间隔</label>
-                <select id="interval" class="select-input">
-                  <option value="0.5">30 秒（Chrome 120+）</option>
-                  <option value="1">1 分钟</option>
-                  <option value="5">5 分钟</option>
-                  <option value="15">15 分钟</option>
-                  <option value="30">30 分钟</option>
-                  <option value="60">60 分钟</option>
-                </select>
+                <span id="interval-label" class="field-label">定时同步间隔</span>
+                <div id="interval-dropdown" class="block-dropdown"></div>
                 <p class="field-hint">
                   安装/启动、业务数据变化（防抖）与手动同步也会触发。旧版内核最小周期为 1 分钟，会自动按内核限制执行。
                 </p>

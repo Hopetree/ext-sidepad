@@ -56,12 +56,34 @@
               spellcheck="false"
               aria-label="搜索文档"
             />
-            <button id="search-clear" class="search-clear" type="button" aria-label="清空搜索" hidden>×</button>
+            <button id="search-clear" class="search-clear" type="button" aria-label="清空搜索" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18"></path>
+              </svg>
+            </button>
           </div>
-          <button id="new-doc-btn" class="primary-btn" type="button">＋ 新建</button>
+          <button id="new-doc-btn" class="primary-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+            <span>新建</span>
+          </button>
         </div>
 
-        <nav id="category-bar" class="category-bar list-only" aria-label="分类筛选"></nav>
+        <div class="category-row list-only">
+          <nav id="category-bar" class="category-bar" aria-label="分类筛选"></nav>
+          <button id="category-manage-btn" class="cat-manage" type="button" title="创建、重命名或删除分类">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h9"></path>
+              <path d="M17 7h3"></path>
+              <path d="M4 17h3"></path>
+              <path d="M11 17h9"></path>
+              <path d="M13 5v4"></path>
+              <path d="M7 15v4"></path>
+            </svg>
+            <span>管理分类</span>
+          </button>
+        </div>
       </header>
 
       <div id="notice-area" class="notice-area" aria-live="polite"></div>
@@ -72,7 +94,11 @@
     <dialog id="category-dialog" class="dialog" aria-labelledby="category-dialog-title">
       <div class="dialog-header">
         <h2 id="category-dialog-title" class="dialog-title">管理分类</h2>
-        <button id="category-dialog-close" class="icon-btn" type="button" aria-label="关闭">×</button>
+        <button id="category-dialog-close" class="icon-btn" type="button" aria-label="关闭" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
       </div>
       <div class="dialog-body">
         <form id="category-create-form" class="form-row" autocomplete="off">

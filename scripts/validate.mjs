@@ -112,6 +112,12 @@ for (const rel of ownJs) {
   if (res.status !== 0) fail(`syntax error in ${rel}: ${res.stderr || res.stdout}`)
 }
 
+// Custom controls policy: every dropdown uses the shared component, not native <select>.
+ok(exists('js/dropdown.js'), 'missing shared custom dropdown component js/dropdown.js')
+for (const rel of ['js/sidepanel.js', 'js/options.js']) {
+  if (exists(rel)) ok(read(rel).includes("from './dropdown.js'"), `${rel} must use the shared custom dropdown component`)
+}
+
 const vendorJs = walk('vendor', (f) => f.endsWith('.js'))
 const allJs = [...ownJs, ...vendorJs]
 const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g
@@ -133,6 +139,7 @@ for (const rel of allJs) {
 for (const rel of ownJs) {
   const text = read(rel)
   ok(!/\bsetInterval\s*\(/.test(text), `${rel} must not use setInterval (use chrome.alarms in the service worker)`)
+  ok(!/\bcreateElement\s*\(\s*['"]select['"]\s*\)/.test(text) && !/<select\b/i.test(text), `${rel} must not create native <select> controls; use js/dropdown.js`)
   ok(!/\bfetch\s*\(/.test(text), `${rel} must not call fetch() directly; network access belongs to the vendored DataRoost SDK`)
   ok(!/\bXMLHttpRequest\b/.test(text), `${rel} must not use XMLHttpRequest`)
   ok(!/\bWebSocket\b/.test(text), `${rel} must not use WebSocket`)
@@ -168,6 +175,7 @@ for (const rel of repoFiles) {
 for (const rel of ['sidepanel.html', 'options.html']) {
   const html = read(rel)
   ok(!/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(html), `${rel} must not contain inline <script> blocks`)
+  ok(!/<select\b/i.test(html), `${rel} must use the custom dropdown component instead of native <select>`)
   ok(!/\son[a-z]+\s*=\s*["']/i.test(html), `${rel} must not contain inline event handler attributes`)
   ok(!/javascript:/i.test(html), `${rel} must not contain javascript: URLs`)
   ok(!/(?:src|href)\s*=\s*["']https?:/i.test(html), `${rel} must not load remote assets`)

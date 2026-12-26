@@ -27,18 +27,3 @@ export async function copyText(text) {
     return false
   }
 }
-
-export function flashButtonLabel(button, ok, idleLabel) {
-  if (!button) return
-  const original = idleLabel || button.dataset.idleLabel || button.textContent
-  button.dataset.idleLabel = original
-  button.textContent = ok ? '已复制' : '复制失败'
-  button.classList.toggle('is-success', ok)
-  button.classList.toggle('is-error', !ok)
-  clearTimeout(Number(button.dataset.flashTimer || 0))
-  const timer = setTimeout(() => {
-    button.textContent = original
-    button.classList.remove('is-success', 'is-error')
-  }, 1500)
-  button.dataset.flashTimer = String(timer)
-}

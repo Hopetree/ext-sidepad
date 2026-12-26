@@ -21,7 +21,8 @@ import {
   visibleCategories,
 } from '../lib/query.js'
 import { renderMarkdown } from './markdown.js'
-import { copyText, flashButtonLabel } from './clipboard.js'
+import { createDropdown } from './dropdown.js'
+import { copyText } from './clipboard.js'
 
 const SAVE_DEBOUNCE_MS = 450
 
@@ -35,6 +36,7 @@ const els = {
   searchClear: document.getElementById('search-clear'),
   newDocBtn: document.getElementById('new-doc-btn'),
   categoryBar: document.getElementById('category-bar'),
+  categoryManageBtn: document.getElementById('category-manage-btn'),
   noticeArea: document.getElementById('notice-area'),
   toast: document.getElementById('toast'),
   categoryDialog: document.getElementById('category-dialog'),
@@ -123,21 +125,39 @@ function h(tag, props = {}, ...children) {
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-function svgIcon(paths, viewBox = '0 0 24 24') {
+function svgIcon(paths, { filled = false, strokeWidth = 1.9, className = '' } = {}) {
   const svg = document.createElementNS(SVG_NS, 'svg')
-  svg.setAttribute('viewBox', viewBox)
-  svg.setAttribute('fill', 'none')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('fill', filled ? 'currentColor' : 'none')
   svg.setAttribute('stroke', 'currentColor')
-  svg.setAttribute('stroke-width', '1.9')
+  svg.setAttribute('stroke-width', String(strokeWidth))
   svg.setAttribute('stroke-linecap', 'round')
   svg.setAttribute('stroke-linejoin', 'round')
   svg.setAttribute('aria-hidden', 'true')
+  if (className) svg.setAttribute('class', className)
   for (const d of paths) {
     const path = document.createElementNS(SVG_NS, 'path')
     path.setAttribute('d', d)
     svg.appendChild(path)
   }
   return svg
+}
+
+const ICON_PATHS = {
+  star: ['M12 3.4l2.68 5.43 5.99.87-4.34 4.23 1.03 5.97L12 17.08 6.64 19.9l1.03-5.97L3.33 9.7l5.99-.87z'],
+  arrowLeft: ['M19 12H5', 'M11 18l-6-6 6-6'],
+  close: ['M6 6l12 12', 'M18 6L6 18'],
+  copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
+  trash: ['M4 7h16', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
+  restore: ['M4 12a8 8 0 1 0 2.3-5.6', 'M4 4v4h4'],
+}
+
+function starIcon(filled) {
+  return svgIcon(ICON_PATHS.star, { filled, strokeWidth: filled ? 1.4 : 1.8 })
+}
+
+function emptyStateIcon() {
+  return svgIcon(['M6 3h9l4 4v14H6z', 'M15 3v4h4', 'M9 12h7', 'M9 16h5'])
 }
 
 function showToast(message, tone = 'info') {
@@ -312,7 +332,7 @@ function makeBanner({ level = 'warning', title, text, actions = [], onDismiss = 
             }
           },
         },
-        '×',
+        svgIcon(ICON_PATHS.close, { strokeWidth: 2.2 }),
       ),
     )
   }
@@ -434,7 +454,9 @@ function makeCategoryChip(label, filterKey, count, title) {
       },
     },
     h('span', { class: 'cat-chip-label', text: label }),
-    h('span', { class: 'cat-count', text: String(count) }),
+    count === null || count === undefined
+      ? null
+      : h('span', { class: 'cat-count', text: String(count) }),
   )
 }
 
@@ -449,25 +471,16 @@ function renderCategoryBar() {
   ) {
     state.categoryFilter = 'all'
   }
+  const chipCount = (value) => (value > 0 ? value : null)
   const children = [
     makeCategoryChip('全部', 'all', counts.all, '全部文档'),
-    makeCategoryChip('未分类', 'uncategorized', counts.uncategorized || 0, '未分类文档'),
+    makeCategoryChip('未分类', 'uncategorized', chipCount(counts.uncategorized || 0), '未分类文档'),
   ]
   for (const category of categories) {
-    children.push(makeCategoryChip(category.name, category.id, counts[category.id] || 0, `分类：${category.name}`))
+    children.push(
+      makeCategoryChip(category.name, category.id, chipCount(counts[category.id] || 0), `分类：${category.name}`),
+    )
   }
-  children.push(
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'cat-manage',
-        title: '创建、重命名或删除分类',
-        onclick: openCategoryDialog,
-      },
-      '管理分类',
-    ),
-  )
   els.categoryBar.replaceChildren(...children)
 }
 
@@ -475,11 +488,7 @@ function emptyState({ title, description, actionLabel, onAction }) {
   return h(
     'div',
     { class: 'empty-state' },
-    h(
-      'div',
-      { class: 'empty-state-icon' },
-      svgIcon(['M6 3h9l4 4v14H6z', 'M15 3v4h4', 'M9 12h7', 'M9 16h5']),
-    ),
+    h('div', { class: 'empty-state-icon' }, emptyStateIcon()),
     h('h2', { text: title }),
     h('p', { text: description }),
     actionLabel
@@ -599,7 +608,7 @@ function buildDocCard(record, categoryMap) {
             void togglePinFromList(record)
           },
         },
-        record.pinned ? '★' : '☆',
+        starIcon(record.pinned),
       ),
     ),
     h('p', {
@@ -636,20 +645,22 @@ function renderTrashView() {
       'button',
       {
         type: 'button',
-        class: 'link-btn',
+        class: 'link-btn link-with-icon',
         onclick: () => setView('list'),
       },
-      '← 返回文档列表',
+      svgIcon(ICON_PATHS.arrowLeft),
+      h('span', { text: '返回文档列表' }),
     ),
     trash.length
       ? h(
           'button',
           {
             type: 'button',
-            class: 'link-btn',
+            class: 'link-btn link-with-icon',
             onclick: () => void emptyTrash(),
           },
-          `清空回收站 (${trash.length})`,
+          svgIcon(ICON_PATHS.trash),
+          h('span', { text: `清空回收站 (${trash.length})` }),
         )
       : null,
   )
@@ -699,7 +710,8 @@ function renderTrashView() {
                 }
               },
             },
-            '恢复',
+            svgIcon(ICON_PATHS.restore),
+            h('span', { text: '恢复' }),
           ),
           h(
             'button',
@@ -708,7 +720,8 @@ function renderTrashView() {
               class: 'danger-ghost-btn',
               onclick: () => void purgeDocument(record),
             },
-            '彻底删除',
+            svgIcon(ICON_PATHS.trash),
+            h('span', { text: '彻底删除' }),
           ),
         ),
       ),
@@ -770,16 +783,19 @@ function renderEditorView() {
     if (Object.keys(state.pendingPatch).length > 0) void flushSave()
   })
 
-  const categorySelect = h(
-    'select',
-    { id: 'doc-category', 'aria-label': '所属分类' },
-    h('option', { value: '', text: '未分类' }),
-    ...categories.map((category) => h('option', { value: category.id, text: category.name })),
-  )
-  categorySelect.value = categoryValue
-  categorySelect.addEventListener('change', () => {
-    queuePatch({ categoryId: categorySelect.value || null })
-    void flushSave()
+  const categoryPairs = [['', '未分类'], ...categories.map((category) => [category.id, category.name])]
+  const categoryOptionSignature = categoryPairs.map(([value, label]) => `${value}\u0000${label}`).join('\u0001')
+  const categoryDropdown = createDropdown({
+    id: 'doc-category-dropdown',
+    className: 'category-dropdown',
+    compact: true,
+    ariaLabel: '所属分类',
+    options: categoryPairs.map(([value, label]) => ({ value, label })),
+    value: categoryValue,
+    onChange: (value) => {
+      queuePatch({ categoryId: value || null })
+      void flushSave()
+    },
   })
 
   const pinButton = h(
@@ -798,14 +814,15 @@ function renderEditorView() {
         void flushSave()
       },
     },
-    pinned ? '★ 已置顶' : '☆ 置顶',
+    starIcon(pinned),
+    h('span', { class: 'editor-action-label', text: pinned ? '已置顶' : '置顶' }),
   )
 
   const categoryPicker = h(
-    'label',
+    'div',
     { class: 'category-picker' },
-    h('span', { text: '分类' }),
-    categorySelect,
+    h('span', { class: 'category-picker-label', text: '分类' }),
+    categoryDropdown.element,
   )
   const saveStatus = h('span', {
     id: 'save-status',
@@ -845,7 +862,8 @@ function renderEditorView() {
       title: '复制 Markdown 原文全文',
       onclick: () => void copyFullText(copyFullButton),
     },
-    '复制全文',
+    svgIcon(ICON_PATHS.copy, { strokeWidth: 1.9 }),
+    h('span', { class: 'btn-label', text: '复制全文' }),
   )
 
   const editorBody = h('div', { class: 'editor-body' })
@@ -882,7 +900,8 @@ function renderEditorView() {
           class: 'ghost-btn back-btn',
           onclick: () => void goBackToList(),
         },
-        '← 返回',
+        svgIcon(ICON_PATHS.arrowLeft),
+        h('span', { text: '返回' }),
       ),
       h(
         'div',
@@ -895,7 +914,8 @@ function renderEditorView() {
             class: 'editor-action-btn is-danger',
             onclick: () => void deleteCurrentDocument(),
           },
-          '移到回收站',
+          svgIcon(ICON_PATHS.trash),
+          h('span', { text: '移到回收站' }),
         ),
       ),
     ),
@@ -911,7 +931,8 @@ function renderEditorView() {
     titleInput,
     bodyInput: state.editorMode === 'edit' ? bodyInput : null,
     previewEl,
-    categorySelect,
+    categoryDropdown,
+    categoryOptionSignature,
     pinButton,
     saveStatus,
     footerTime,
@@ -926,7 +947,10 @@ function renderEditorView() {
 function updateEditorPinButton(pinned) {
   if (!editorEls.pinButton) return
   editorEls.pinButton.classList.toggle('is-pinned', pinned)
-  editorEls.pinButton.textContent = pinned ? '★ 已置顶' : '☆ 置顶'
+  editorEls.pinButton.replaceChildren(
+    starIcon(pinned),
+    h('span', { class: 'editor-action-label', text: pinned ? '已置顶' : '置顶' }),
+  )
   editorEls.pinButton.title = pinned ? '取消置顶' : '置顶'
   editorEls.pinButton.setAttribute('aria-pressed', pinned ? 'true' : 'false')
 }
@@ -945,25 +969,18 @@ function updateEditorMeta(record) {
       ? '冲突副本 · Markdown · 自动保存'
       : 'Markdown · 自动保存'
   }
-  // Rebuild category options only if the option set changed (deleted/renamed categories).
-  if (editorEls.categorySelect) {
+  // Update category dropdown only if the option set changed (deleted/renamed categories).
+  if (editorEls.categoryDropdown) {
     const categories = visibleCategories(state.library.records)
     const categoryMap = categoryNameMap(state.library.records)
-    const expected = [['', '未分类'], ...categories.map((category) => [category.id, category.name])]
-    const select = editorEls.categorySelect
-    const currentOptions = Array.from(select.options).map((option) => [option.value, option.textContent])
-    const changed =
-      expected.length !== currentOptions.length ||
-      expected.some((pair, index) => pair[0] !== currentOptions[index][0] || pair[1] !== currentOptions[index][1])
-    if (changed) {
-      const previousValue = select.value
-      select.replaceChildren(
-        ...expected.map(([value, text]) => h('option', { value, text })),
-      )
-      const desired = editorValue('categoryId', record.categoryId)
-      select.value = desired && categoryMap.has(desired) ? desired : previousValue
-      if (!Array.from(select.options).some((option) => option.value === select.value)) select.value = ''
+    const pairs = [['', '未分类'], ...categories.map((category) => [category.id, category.name])]
+    const signature = pairs.map(([value, label]) => `${value}\u0000${label}`).join('\u0001')
+    if (signature !== editorEls.categoryOptionSignature) {
+      editorEls.categoryOptionSignature = signature
+      editorEls.categoryDropdown.setOptions(pairs.map(([value, label]) => ({ value, label })))
     }
+    const desired = editorValue('categoryId', record.categoryId)
+    editorEls.categoryDropdown.setValue(desired && categoryMap.has(desired) ? desired : '')
   }
 }
 
@@ -1210,7 +1227,17 @@ function switchEditorMode(mode) {
 
 async function copyFullText(button) {
   const ok = await copyText(currentBodyText())
-  flashButtonLabel(button, ok, '复制全文')
+  const label = button.querySelector('.btn-label')
+  if (label) label.textContent = ok ? '已复制' : '复制失败'
+  button.classList.toggle('is-success', ok)
+  button.classList.toggle('is-error', !ok)
+  clearTimeout(Number(button.dataset.copyTimer || 0))
+  button.dataset.copyTimer = String(
+    setTimeout(() => {
+      if (label) label.textContent = '复制全文'
+      button.classList.remove('is-success', 'is-error')
+    }, 1500),
+  )
   if (!ok) showToast('复制失败，请手动选择内容复制', 'error')
 }
 
@@ -1400,6 +1427,7 @@ function handleLibraryChanged() {
 
 els.openOptions.addEventListener('click', () => void openOptions())
 els.syncPill.addEventListener('click', () => void openOptions())
+els.categoryManageBtn.addEventListener('click', openCategoryDialog)
 
 els.newDocBtn.addEventListener('click', () => void createDocument())
 
