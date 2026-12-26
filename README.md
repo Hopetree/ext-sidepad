@@ -109,7 +109,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 | 服务地址（`baseUrl`） | `http://127.0.0.1:8654` | 必须与 `manifest.json` 的 `host_permissions` 匹配；以 `http://` / `https://` 开头 |
 | 客户端 Token | 无 | `dr_` 开头；仅保存在 `chrome.storage.local` 的 `sidepad:dataroost-config`，不回显、不写日志、不导出 |
 | 集合名 | `ext.sidepad.data` | 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`；固定 `doc` 模式，创建后不可修改 |
-| 定时同步间隔 | 5 分钟 | 手动输入分钟数（0.5–60，支持小数；0.5 分钟即 30 秒，Chrome/Edge 120+ 最小周期，旧内核自动按 1 分钟执行） |
+| 定时同步间隔 | 5 分钟 | 自定义下拉选择：1 / 5 / 15 / 30 / 60 分钟。旧配置中的其它合法值（0.5–60，例如 2.5）会作为额外选项保留显示；Chrome/Edge 120+ 最小周期 0.5 分钟，旧内核自动按 1 分钟执行 |
 
 点击「保存并连接」后立即尝试连接并同步；「立即同步」可手动触发；「断开并清除配置」会移除 Token、同步配置与本地 SDK 缓存（不影响本地文档与分类）。
 
@@ -134,7 +134,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 | # | 同步方式 | 触发方式 | `trigger` | 行为说明 |
 | --- | --- | --- | --- | --- |
-| 1 | 定时同步 | `chrome.alarms` 到达设定间隔（设置页手动输入分钟数，默认 5，范围 0.5–60） | `timer` | Service Worker 被 alarm 唤醒后执行一轮同步，累计 `timerSyncCount` 与 `lastTimerAt`。Chrome/Edge 120+ 最小周期 0.5 分钟（30 秒），旧内核自动按 1 分钟执行 |
+| 1 | 定时同步 | `chrome.alarms` 到达设定间隔（设置页自定义下拉选择，预设 1 / 5 / 15 / 30 / 60 分钟，默认 5） | `timer` | Service Worker 被 alarm 唤醒后执行一轮同步，累计 `timerSyncCount` 与 `lastTimerAt`。Chrome/Edge 120+ 最小周期 0.5 分钟（30 秒），旧内核自动按 1 分钟执行；旧配置的非预设值会作为额外选项显示 |
 | 2 | 手动同步 | 设置页「立即同步」按钮；侧边栏离线提示中的「重试同步」 | `manual` | 立即排队执行一轮同步，成功后清除 `localChangesPending`；未配置或需重新配置 Token 时不会使用失效 client |
 | 3 | 保存配置同步 | 设置页「保存并连接」 | `config` | 校验并保存 `baseUrl/token/collection/intervalMinutes`，重置 SDK client 与 alarm 后立即执行一轮同步（创建/拉取集合、推送本地数据） |
 | 4 | 安装同步 | 扩展安装/更新（`runtime.onInstalled`） | `install` | 已配置且不处于待初始化/待重配 Token 时执行一轮同步并确保 alarm 已创建；首次安装会自动打开设置页 |
@@ -277,13 +277,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.4.0` ↔ `1.4.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.5.0` ↔ `1.5.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.4.0 && git push origin v1.4.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.4.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.5.0 && git push origin v1.5.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.5.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
