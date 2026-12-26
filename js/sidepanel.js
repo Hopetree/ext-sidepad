@@ -1066,7 +1066,7 @@ function clearFilters() {
   renderMain()
 }
 
-function openDoc(id) {
+function openDoc(id, options = {}) {
   const record = state.library.records[id]
   if (!record || record.deleted) {
     showToast('文档不存在或已在回收站中', 'error')
@@ -1076,7 +1076,8 @@ function openDoc(id) {
   state.saveTimer = null
   state.currentDocId = id
   state.view = 'editor'
-  state.editorMode = 'edit'
+  // Existing documents open in preview by default; freshly created documents open in edit mode.
+  state.editorMode = options.initialMode === 'edit' ? 'edit' : 'preview'
   state.pendingPatch = {}
   state.inFlightPatch = {}
   state.editorSyncedUpdatedAt = record.updatedAt
@@ -1128,7 +1129,7 @@ async function createDocument() {
     })
     upsertLocalRecord(res.record)
     renderCategoryBar()
-    openDoc(res.record.id)
+    openDoc(res.record.id, { initialMode: 'edit' })
     if (editorEls.titleInput) editorEls.titleInput.focus()
   } catch (error) {
     showToast(`新建失败：${error.message}`, 'error')
