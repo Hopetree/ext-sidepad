@@ -115,35 +115,82 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 
 **自定义服务地址**：`manifest.json` 仅声明 `http://127.0.0.1:8654/*` 的 host 权限。若通过 HTTPS、局域网 IP 或其它端口访问 DataRoost，请在 `manifest.json` 的 `host_permissions` 加入对应来源（如 `http://192.168.1.10:8654/*`）并重新加载扩展；设置页会实时提示当前地址是否已被授权。缺失权限时扩展进入「缺权限」状态并给出说明，本地编辑仍可用。
 
-### 同步设计
+### 数据同步机制
 
-- **唯一同步入口**：同步 SDK 客户端、`chrome.alarms` 监听与同步状态全部在 Background Service Worker（`background.js`，ES module）中；侧边栏与设置页只通过 `chrome.runtime.sendMessage` 通信。
-- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
-- **本地存储**：
-  - 业务资料库：`sidepad:library`（`chrome.storage.local`，本地优先，DataRoost 未配置/不可用时照常读写）。
-  - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
-  - 状态摘要：`sidepad:dataroost-status`（不含 Token）。
-  - SDK 状态/outbox/游标：由 `adapters.chromeStorage({ name })` 保存在 `dataroost:sidepad-<hash>-<collection>:state`；适配器名称按「服务地址 + 集合名」哈希生成，Token 轮换保留同步状态，切换地址或集合时清理旧的 SDK 缓存。
-- **触发方式**：安装/启动（`runtime.onInstalled` / `onStartup`）、`chrome.alarms` 周期、业务数据变化防抖（约 1.2 秒）、手动同步。不使用 `setInterval`，不依赖 Service Worker 常驻内存；监听器在脚本顶层同步注册。
+SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等本地操作只写本地（含 SDK 本地 outbox），不会随每次数据变动触发网络同步**；联网同步只由下表中的明确事件触发。即使在两次同步之间关闭浏览器或 Service Worker 被回收，未推送修改也会保存在 `chrome.storage.local` 的 outbox 中，下一次同步自动补齐。
+
+#### 本地写入（不触发联网同步）
+
+以下操作只更新本地资料库 `sidepad:library`，并把变动写入 SDK 本地状态/outbox（`dataroost:sidepad-<hash>-<collection>:state`；若当前 Service Worker 尚未创建 SDK client，则留待下次同步的本地补推步骤处理），同时把状态摘要标记为 `localChangesPending: true`（侧边栏状态胶囊与设置页显示「待同步」）：
+
+- 编辑器自动保存（标题、正文、分类、置顶；自动保存仅在输入停止约 450ms 后写本地，与是否联网无关）
+- 新建/删除/恢复文档、彻底删除、清空回收站
+- 新建/重命名/删除分类
+- 导入 JSON 备份、右键「将所选文本存入 SidePad」
+
+以上操作**不会**发起网络请求，也不会创建同步定时器；下一次触发联网同步时统一推送这些待同步修改。
+
+#### 同步方式一览（共 7 种）
+
+| # | 同步方式 | 触发方式 | `trigger` | 行为说明 |
+| --- | --- | --- | --- | --- |
+| 1 | 定时同步 | `chrome.alarms` 到达设定间隔（设置页手动输入分钟数，默认 5，范围 0.5–60） | `timer` | Service Worker 被 alarm 唤醒后执行一轮同步，累计 `timerSyncCount` 与 `lastTimerAt`。Chrome/Edge 120+ 最小周期 0.5 分钟（30 秒），旧内核自动按 1 分钟执行 |
+| 2 | 手动同步 | 设置页「立即同步」按钮；侧边栏离线提示中的「重试同步」 | `manual` | 立即排队执行一轮同步，成功后清除 `localChangesPending`；未配置或需重新配置 Token 时不会使用失效 client |
+| 3 | 保存配置同步 | 设置页「保存并连接」 | `config` | 校验并保存 `baseUrl/token/collection/intervalMinutes`，重置 SDK client 与 alarm 后立即执行一轮同步（创建/拉取集合、推送本地数据） |
+| 4 | 安装同步 | 扩展安装/更新（`runtime.onInstalled`） | `install` | 已配置且不处于待初始化/待重配 Token 时执行一轮同步并确保 alarm 已创建；首次安装会自动打开设置页 |
+| 5 | 浏览器启动同步 | 浏览器启动（`runtime.onStartup`） | `startup` | 已配置且不处于待初始化/待重配 Token 时执行一轮同步，补推关闭浏览器期间未同步的 outbox |
+| 6 | 首次接入初始化 | `needs_init` 时在设置页选择「合并（推荐）」或「以服务器为准…」 | `manual`（附带初始化策略） | 调用 SDK `initialize({ strategy })` 并再同步一轮；`merge` 保留两侧数据（冲突生成冲突副本），`server-wins` 二次确认后以服务器快照替换本地 |
+| 7 | 重试失败项 | 设置页「重试失败项」 | `manual` | 清除 SDK outbox/记录上的失败标记后立即执行一轮同步（用于修复 `payload_too_large` 等失败记录后重试） |
+
+补充规则：
+
+- 同步失败不会进入紧循环重试：`network_error`/`timeout` 时状态变为 `offline`（SDK 单轮同步内部最多重试 `maxRetries = 1` 次，指数退避），之后等待下一次定时 alarm、手动同步或安装/启动事件再尝试。
+- `needs_init`（两侧都有数据待选择策略）与 `needs_reauth`（Token 无效/过期/被吊销/已轮换）状态下，定时/安装/启动同步会跳过，直到用户在设置页处理；手动同步也只会提示重新配置，不会重复请求服务端。
+- 打开/关闭/重载侧边栏或设置页不会触发同步；它们只负责界面展示与通过消息读取后台结果。
+- 「待同步」只表示本地 outbox 有未推送修改；「已同步」表示上一轮同步成功且 `pendingCount = 0`。
+
+#### 一轮同步的执行流程
+
+1. 读取配置与状态；未配置直接返回「本地」；`needs_reauth` 直接提示重新配置 Token。
+2. 检查 `manifest.json` 的 `host_permissions` 是否覆盖服务地址；缺失时进入 `permission_denied` 并提示（本地功能不受影响）。
+3. 复用或创建 SDK client（`createClient` + `adapters.chromeStorage`）；所有同步与本地写入在 Service Worker 的串行队列中执行，避免并发覆盖。
+4. 若集合尚未初始化：先把本地资料库写入 SDK 本地状态，再调用不带策略的 `initialize()`——只有一侧有数据时自动按 `merge` 完成；两侧都有存活数据时抛出 `strategy_required`，状态置为「待初始化」且不修改两侧数据。
+5. 若已初始化：先处理待彻底删除队列，并把本地资料库中尚未进入 SDK outbox 或更新的记录写入 SDK。
+6. 调用 SDK `handle.sync()` 完成「拉取 → 批量推送（带幂等 `mutation_id`）→ 再拉取」；期间由 SDK 处理传输重试（`maxRetries = 1`）、冲突事件、`resync_required` 自动全量重同步与失败标记。
+7. 把 SDK 本地记录应用回 `sidepad:library`（冲突副本入库、服务端墓碑移除、软删除记录保留在回收站）。
+8. 写入状态摘要：`state`、`trigger`、`lastSyncAt`、`lastSummary`、`pendingCount`、`failedCount`、`recordCount`、`conflicts`、`localChangesPending` 与错误提示。
+
+#### 首次接入、冲突与错误处理
+
 - **首次接入**：未初始化时先把本地资料库写入 SDK 本地状态，再调用不传策略的 `initialize()`：
   - 只有一侧有数据：SDK 自动按 `merge` 处理并完成初始化。
   - 本地与服务器都有存活数据：SDK 抛出 `strategy_required`，扩展停在「待初始化」且不修改两侧数据；设置页要求用户显式选择：
     - **合并（推荐）**：保留两侧数据；同一 `doc` 记录两侧都有不同修改时生成冲突副本（ID 含 `~conflict~`），原记录采用服务器版本。
     - **以服务器为准**：二次确认（复选框 + 确认按钮）后丢弃本地该集合的数据与待推送修改，完全采用服务器快照；服务器为空时本地资料库会被清空，建议先导出备份。
 - **冲突副本**：监听 SDK `conflict` 事件并记录在状态摘要中；冲突副本作为带「冲突副本」标记的新文档进入资料库并上传服务器，侧边栏与设置页都会提示；可手动清除提示（副本记录保留）。
-- **重同步与失败项**：`resync_required` 由 SDK 自动全量重同步（本地未推送修改按协议保留或生成冲突副本）；`invalid_payload` / `payload_too_large`（单条默认 512 KiB）等不可重试错误会标记失败并在设置页展示，可修改/删除记录后自动重试或点击「重试失败项」。
+- **重同步与失败项**：`resync_required` 由 SDK 自动全量重同步（本地未推送修改按协议保留或生成冲突副本）；`invalid_payload` / `payload_too_large`（单条默认 512 KiB）等不可重试错误会标记失败并在设置页展示，修改或删除对应记录后会在下一次同步时重试，也可点击「重试失败项」立即重试。
 - **Token 失效**：遇到 401 `auth_error`（无效、过期、被吊销或轮换）时立即清空缓存的 SDK client，状态变为「需重新配置 Token」，设置页与侧边栏提示重新填写；重新保存有效 Token 后恢复同步（期间本地编辑保留并在恢复后推送）。
-- **常见错误提示**：`forbidden`（集合不在 Token 白名单）、`collection_mode_mismatch`（同名集合模式不是 `doc`）、`network_error`/`timeout`（服务不可用，进入离线状态并自动重试）、`host_permission_missing`（地址未在 manifest 授权）、`protocol_mismatch`（SDK 与服务端协议不兼容）。
+- **常见错误提示**：`forbidden`（集合不在 Token 白名单）、`collection_mode_mismatch`（同名集合模式不是 `doc`）、`network_error`/`timeout`（服务不可用，进入离线状态，等待下一次定时/手动/启动同步重试）、`host_permission_missing`（地址未在 manifest 授权）、`protocol_mismatch`（SDK 与服务端协议不兼容）。
+
+#### 同步状态与数据模型
+
+- **唯一同步入口**：同步 SDK 客户端、`chrome.alarms` 监听与同步状态全部在 Background Service Worker（`background.js`，ES module）中；侧边栏与设置页只通过 `chrome.runtime.sendMessage` 通信。监听器在脚本顶层同步注册，不依赖常驻内存，不使用 `setInterval`。
+- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
+- **本地存储**：
+  - 业务资料库：`sidepad:library`（`chrome.storage.local`，本地优先，DataRoost 未配置/不可用时照常读写）。
+  - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
+  - 状态摘要：`sidepad:dataroost-status`（不含 Token）：`state` 取值为 `unconfigured / idle / syncing / synced / offline / needs_init / needs_reauth / permission_denied / error / synced_with_errors`，并包含 `localChangesPending`、`pendingCount`、`failedCount`、`timerSyncCount`、`lastTimerAt`、`conflicts` 等字段。
+  - SDK 状态/outbox/游标：由 `adapters.chromeStorage({ name })` 保存在 `dataroost:sidepad-<hash>-<collection>:state`；适配器名称按「服务地址 + 集合名」哈希生成，Token 轮换保留同步状态，切换地址或集合时清理旧的 SDK 缓存。
 
 ### 验证清单（手动）
 
-1. `edge://extensions` / `chrome://extensions` 开启开发者模式，加载已解压的扩展目录。
+1. `edge://extensions` / `chrome://extensions` 开启开发者模式，加载 `dist/ext-sidepad/`（或解压后的发布包目录）。
 2. 设置页填写服务地址、Token、集合名、间隔并保存；确认拉取到服务器已有数据或成功创建集合。
-3. 新建/修改文档，确认本地立即保存且服务端出现对应记录或版本更新。
-4. 断开服务（或 DevTools Offline）后修改文档：本地可读写；恢复连接后同步，outbox 自动补齐。
-5. 等待一个同步周期（不点击任何按钮），确认状态摘要中的定时同步次数/上次定时触发时间更新。
-6. 用另一个客户端或管理台修改同一记录，确认扩展拉取变更；同一文档并发修改时生成并展示冲突副本。
-7. 在管理台轮换/吊销 Token，确认扩展提示重新配置 Token；重新填写后恢复同步。
+3. 新建/修改文档：确认本地立即保存、侧边栏状态胶囊与设置页显示「待同步」，且等待数秒后服务端**仍未被写入**（数据变化不触发联网同步）；点击设置页「立即同步」后服务端出现对应记录或版本更新，状态恢复「已同步」。
+4. 断开服务（或 DevTools Offline）后修改文档：本地可读写并保持「待同步」/「离线」；恢复连接后点击「立即同步」或等待一个定时周期，outbox 自动补齐。
+5. 再修改一次文档并等待一个同步周期（不点击任何按钮）：确认状态摘要中的定时同步次数/上次定时触发时间更新，修改被推送到服务端，「待同步」恢复为「已同步」。
+6. 用另一个客户端或管理台修改同一记录，点击「立即同步」或等待定时周期，确认扩展拉取变更；同一文档并发修改时生成并展示冲突副本。
+7. 在管理台轮换/吊销 Token，确认扩展在下次同步时提示重新配置 Token；重新填写后恢复同步。
 8. 在扩展管理页检查 Service Worker 控制台无异常；检查 `chrome.storage.local` 中 Token 仅存在于配置键且未写入日志。
 
 ## 权限与隐私
@@ -230,13 +277,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.3.0` ↔ `1.3.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.4.0` ↔ `1.4.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.3.0 && git push origin v1.3.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.3.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.4.0 && git push origin v1.4.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.4.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
