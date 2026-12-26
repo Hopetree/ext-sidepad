@@ -54,8 +54,10 @@ try {
 if (manifest) {
   ok(manifest.manifest_version === 3, 'manifest_version must be 3')
   ok(manifest.name === 'ext-sidepad', `manifest name must be "ext-sidepad" (got ${JSON.stringify(manifest.name)})`)
+  ok(manifest.short_name === 'SidePad', `manifest short_name must be "SidePad" (got ${JSON.stringify(manifest.short_name)})`)
   ok(/^\d+\.\d+\.\d+$/.test(String(manifest.version || '')), 'manifest version must be semver x.y.z')
-  ok(typeof manifest.description === 'string' && manifest.description.trim().length > 0, 'manifest description is required')
+  ok(typeof manifest.description === 'string' && manifest.description.includes('SidePad'), 'manifest description must mention the display name SidePad')
+  ok(manifest.description.trim().length > 0, 'manifest description is required')
   ok(Number(manifest.minimum_chrome_version) >= 116, 'minimum_chrome_version must be >= 116 for sidePanel.open')
 
   const expectedPermissions = ['storage', 'alarms', 'contextMenus', 'sidePanel']
@@ -77,6 +79,7 @@ if (manifest) {
   ok(manifest.side_panel?.default_path === 'sidepanel.html', 'side_panel.default_path must be sidepanel.html')
   ok(manifest.options_page === 'options.html', 'options_page must be options.html')
   ok(manifest.action && !manifest.action.default_popup, 'action must not define default_popup (uses side panel)')
+  ok(manifest.action?.default_title?.includes('SidePad'), 'action.default_title must use the display name SidePad')
   for (const size of ['16', '32', '48', '128']) {
     ok(manifest.icons?.[size] === `icons/icon${size}.png`, `icons.${size} must be icons/icon${size}.png`)
     ok(manifest.action?.default_icon?.[size] === `icons/icon${size}.png`, `action.default_icon.${size} must be icons/icon${size}.png`)
@@ -84,7 +87,7 @@ if (manifest) {
   const command = manifest.commands?.['open-sidepad']
   ok(Boolean(command), 'commands.open-sidepad is required')
   ok(Boolean(command?.suggested_key?.default), 'open-sidepad command needs a default suggested key')
-  ok(Boolean(command?.description), 'open-sidepad command needs a description')
+  ok(Boolean(command?.description && command.description.includes('SidePad')), 'open-sidepad command description must mention SidePad')
   const csp = manifest.content_security_policy?.extension_pages || ''
   ok(csp.includes("script-src 'self'"), "CSP extension_pages must include script-src 'self'")
   ok(!/unsafe-eval|unsafe-inline|https?:/i.test(csp), 'CSP must not allow unsafe-eval, unsafe-inline or remote scripts')
@@ -171,12 +174,33 @@ for (const rel of repoFiles) {
   }
 }
 
+// Branding: project identifier stays ext-sidepad; user-facing UI uses SidePad.
+if (exists('sidepanel.html')) {
+  const html = read('sidepanel.html')
+  ok(/<title>SidePad<\/title>/.test(html), 'sidepanel.html title must be SidePad')
+  ok(/class="brand-name">SidePad</.test(html), 'sidepanel brand name must display SidePad')
+}
+if (exists('options.html')) {
+  const html = read('options.html')
+  ok(/<title>SidePad 设置<\/title>/.test(html), 'options.html title must be "SidePad 设置"')
+  ok(/<h1>SidePad 设置<\/h1>/.test(html), 'options.html heading must be "SidePad 设置"')
+  ok(html.includes('侧边栏文档编辑工具'), 'options.html must describe SidePad as 侧边栏文档编辑工具')
+  ok(!html.includes('存入 ext-sidepad'), 'options.html must use SidePad in user-facing context menu text')
+}
+if (exists('js/sidepanel.js')) {
+  ok(!read('js/sidepanel.js').includes('存入 ext-sidepad'), 'sidepanel.js must use SidePad in user-facing text')
+}
+if (exists('background.js')) {
+  ok(!read('background.js').includes("'将所选文本存入 ext-sidepad'"), 'context menu title must use SidePad')
+}
+
 // HTML: no inline scripts, no remote assets, all local references exist.
 for (const rel of ['sidepanel.html', 'options.html']) {
   const html = read(rel)
   ok(!/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(html), `${rel} must not contain inline <script> blocks`)
   ok(!/<select\b/i.test(html), `${rel} must use the custom dropdown component instead of native <select>`)
   ok(!/\son[a-z]+\s*=\s*["']/i.test(html), `${rel} must not contain inline event handler attributes`)
+  ok(!/ext-sidepad 设置/.test(html), `${rel} must not display the project id in the page heading`)
   ok(!/javascript:/i.test(html), `${rel} must not contain javascript: URLs`)
   ok(!/(?:src|href)\s*=\s*["']https?:/i.test(html), `${rel} must not load remote assets`)
   const refRe = /(?:src|href)\s*=\s*"([^"]+)"/g

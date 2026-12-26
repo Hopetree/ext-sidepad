@@ -985,7 +985,7 @@ function setupContextMenus() {
         try {
           chrome.contextMenus.create({
             id: CONTEXT_MENU_ID,
-            title: '将所选文本存入 ext-sidepad',
+            title: '将所选文本存入 SidePad',
             contexts: ['selection'],
           })
         } catch (error) {

@@ -546,7 +546,7 @@ function renderListView() {
         header,
         emptyState({
           title: '还没有文档',
-          description: '点击「新建」开始记录，或在网页中选中文字后右键选择「将所选文本存入 ext-sidepad」。',
+          description: '点击「新建」开始记录，或在网页中选中文字后右键选择「将所选文本存入 SidePad」。',
           actionLabel: '新建第一篇文档',
           onAction: () => void createDocument(),
         }),
