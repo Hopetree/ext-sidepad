@@ -14,7 +14,6 @@ import {
   normalizeBaseUrl,
   normalizeConfig,
   originPatternFor,
-  parseIntervalInput,
   validateBaseUrl,
   validateCollectionName,
   validateConfigInput,
@@ -77,18 +76,6 @@ test('interval validation and clamping', () => {
   assert.throws(() => validateIntervalMinutes(0.4), isConfigError('invalid_config'))
   assert.throws(() => validateIntervalMinutes(61), isConfigError('invalid_config'))
   assert.throws(() => validateIntervalMinutes('x'), isConfigError('invalid_config'))
-})
-
-test('parseIntervalInput accepts manual minute values from 0.5 to 60 and rejects invalid text', () => {
-  assert.equal(parseIntervalInput('5'), 5)
-  assert.equal(parseIntervalInput(' 0.5 '), 0.5)
-  assert.equal(parseIntervalInput('2.5'), 2.5)
-  assert.equal(parseIntervalInput('.5'), 0.5)
-  assert.equal(parseIntervalInput('60'), 60)
-  assert.equal(parseIntervalInput('5.'), 5)
-  for (const bad of ['', '   ', 'abc', '0', '0.4', '60.1', '61', '-1', '1e1', '5 分钟', '1,5', 'NaN', 'Infinity', null, undefined]) {
-    assert.equal(parseIntervalInput(bad), null, `expected invalid: ${String(bad)}`)
-  }
 })
 
 test('normalizeConfig fills defaults and repairs invalid fields', () => {

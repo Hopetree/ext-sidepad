@@ -115,10 +115,10 @@ for (const rel of ownJs) {
   if (res.status !== 0) fail(`syntax error in ${rel}: ${res.stderr || res.stdout}`)
 }
 
-// Custom controls policy: remaining dropdowns use the shared component, not native <select>.
+// Custom controls policy: every dropdown uses the shared component, not native <select>.
 ok(exists('js/dropdown.js'), 'missing shared custom dropdown component js/dropdown.js')
-if (exists('js/sidepanel.js')) {
-  ok(read('js/sidepanel.js').includes("from './dropdown.js'"), 'js/sidepanel.js must use the shared custom dropdown component')
+for (const rel of ['js/sidepanel.js', 'js/options.js']) {
+  if (exists(rel)) ok(read(rel).includes("from './dropdown.js'"), `${rel} must use the shared custom dropdown component`)
 }
 
 const vendorJs = walk('vendor', (f) => f.endsWith('.js'))
@@ -186,11 +186,11 @@ if (exists('options.html')) {
   ok(/<h1>SidePad 设置<\/h1>/.test(html), 'options.html heading must be "SidePad 设置"')
   ok(html.includes('侧边栏文档编辑工具'), 'options.html must describe SidePad as 侧边栏文档编辑工具')
   ok(!html.includes('存入 ext-sidepad'), 'options.html must use SidePad in user-facing context menu text')
+  ok(html.includes('id="interval-dropdown"'), 'options.html must render the shared custom dropdown for the sync interval')
   ok(
-    /<input[^>]*id="interval"[^>]*inputmode="decimal"/.test(html),
-    'options.html sync interval must be a manual decimal input in minutes',
+    !/<input[^>]*id="interval"/.test(html),
+    'options.html sync interval must use the custom dropdown instead of a manual input',
   )
-  ok(!html.includes('interval-dropdown'), 'options.html must not use a dropdown for the sync interval')
 }
 if (exists('js/sidepanel.js')) {
   ok(!read('js/sidepanel.js').includes('存入 ext-sidepad'), 'sidepanel.js must use SidePad in user-facing text')

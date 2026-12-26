@@ -76,22 +76,10 @@
                 </p>
               </div>
               <div class="field">
-                <label class="field-label" for="interval">定时同步间隔</label>
-                <div class="input-with-suffix">
-                  <input
-                    id="interval"
-                    class="text-input"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="5"
-                    aria-describedby="interval-hint"
-                  />
-                  <span class="input-suffix" aria-hidden="true">分钟</span>
-                </div>
+                <span id="interval-label" class="field-label">定时同步间隔</span>
+                <div id="interval-dropdown" class="block-dropdown"></div>
                 <p id="interval-hint" class="field-hint">
-                  手动输入分钟数（0.5–60；0.5 分钟即 30 秒，Chrome/Edge 120+ 最小周期，旧内核自动按 1 分钟执行）。编辑等本地修改只写入待同步队列，不会每次改动都联网同步；将在定时同步、启动/安装、保存配置或点击「立即同步」时同步。
+                  选择定时同步周期（1 / 5 / 15 / 30 / 60 分钟；Chrome/Edge 120+ 最小周期为 0.5 分钟，旧内核自动按 1 分钟执行）。编辑等本地修改只写入待同步队列，不会每次改动都联网同步；将在定时同步、启动/安装、保存配置或点击「立即同步」时同步。
                 </p>
               </div>
             </div>

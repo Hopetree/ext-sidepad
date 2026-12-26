@@ -308,26 +308,8 @@ code {
   opacity: 0;
 }
 
-.input-with-suffix {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.input-with-suffix .text-input {
-  padding-right: 48px;
-  font-variant-numeric: tabular-nums;
-}
-
-.input-suffix {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1;
-  pointer-events: none;
+.block-dropdown {
+  width: 100%;
 }
 
 .callout {

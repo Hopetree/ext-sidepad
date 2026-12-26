@@ -1,19 +1,22 @@
 // ext-sidepad options page: DataRoost configuration, sync status/onboarding, backup.
 
-import {
-  CONFIG_KEY,
-  DEFAULT_BASE_URL,
-  MAX_INTERVAL_MINUTES,
-  MIN_INTERVAL_MINUTES,
-  MESSAGE,
-  STATUS_KEY,
-} from '../lib/constants.js'
+import { CONFIG_KEY, DEFAULT_BASE_URL, MESSAGE, STATUS_KEY } from '../lib/constants.js'
 import {
   hostPermissionCovers,
   minIntervalMinutesForUserAgent,
   originPatternFor,
-  parseIntervalInput,
 } from '../lib/config.js'
+import { createDropdown } from './dropdown.js'
+
+const INTERVAL_OPTIONS = [
+  { value: '1', label: '1 分钟' },
+  { value: '5', label: '5 分钟' },
+  { value: '15', label: '15 分钟' },
+  { value: '30', label: '30 分钟' },
+  { value: '60', label: '60 分钟' },
+]
+
+let intervalDropdown = null
 
 const els = {
   versionBadge: document.getElementById('version-badge'),
@@ -23,7 +26,7 @@ const els = {
   token: document.getElementById('token'),
   tokenToggle: document.getElementById('token-toggle'),
   collection: document.getElementById('collection'),
-  interval: document.getElementById('interval'),
+  intervalDropdown: document.getElementById('interval-dropdown'),
   tokenState: document.getElementById('token-state'),
   hostPermissionNote: document.getElementById('host-permission-note'),
   saveBtn: document.getElementById('save-config-btn'),
@@ -136,7 +139,13 @@ function stateKey(snapshot) {
 
 function setIntervalValue(value) {
   const numeric = Number(value)
-  els.interval.value = Number.isFinite(numeric) ? String(numeric) : '5'
+  const text = Number.isFinite(numeric) && numeric > 0 ? String(numeric) : '5'
+  const options = [...INTERVAL_OPTIONS]
+  // Preserve a custom value from an older config as an extra option instead of overwriting it.
+  if (!options.some((option) => option.value === text)) {
+    options.push({ value: text, label: `${text} 分钟` })
+  }
+  intervalDropdown.setOptions(options, text)
 }
 
 function setTokenVisibility(visible) {
@@ -390,21 +399,11 @@ async function saveConfig(event) {
     els.token.focus()
     return
   }
-  const intervalMinutes = parseIntervalInput(els.interval.value)
-  if (intervalMinutes === null) {
-    setMessage(
-      els.configMessage,
-      `定时同步间隔请输入 ${MIN_INTERVAL_MINUTES} 到 ${MAX_INTERVAL_MINUTES} 之间的数字（单位：分钟）`,
-      'error',
-    )
-    els.interval.focus()
-    return
-  }
   const config = {
     baseUrl: els.baseUrl.value.trim(),
     token,
     collection: els.collection.value.trim(),
-    intervalMinutes,
+    intervalMinutes: Number(intervalDropdown.getValue()),
   }
   await withButtonBusy(els.saveBtn, async () => {
     setMessage(els.configMessage, '正在保存并尝试连接…', '')
@@ -558,9 +557,6 @@ els.baseUrl.addEventListener('input', () => {
 els.collection.addEventListener('input', () => {
   state.formDirty = true
 })
-els.interval.addEventListener('input', () => {
-  state.formDirty = true
-})
 els.token.addEventListener('input', () => {
   state.formDirty = true
 })
@@ -599,6 +595,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 async function boot() {
   els.versionBadge.textContent = `v${chrome.runtime.getManifest().version}`
+  intervalDropdown = createDropdown({
+    id: 'interval-dropdown-control',
+    block: true,
+    ariaLabel: '定时同步间隔',
+    options: INTERVAL_OPTIONS,
+    value: '5',
+    onChange: () => {
+      state.formDirty = true
+    },
+  })
+  els.intervalDropdown.replaceChildren(intervalDropdown.element)
   loadShortcut()
   await refreshState({ populateForm: true })
 }
