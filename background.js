@@ -8,7 +8,6 @@ import {
   CATEGORY_KIND,
   CONFIG_KEY,
   CONTEXT_MENU_ID,
-  DEBOUNCE_MS,
   DOCUMENT_KIND,
   LIBRARY_KEY,
   MESSAGE,
@@ -71,8 +70,8 @@ const ERROR_HINTS = {
     '同名集合已存在但模式不是 doc（集合模式创建后不可修改）：请更换集合名。',
   protocol_mismatch: '内置同步 SDK 与 DataRoost 服务协议不兼容，请升级扩展。',
   network_error:
-    '无法连接 DataRoost 服务：请确认服务已启动、地址正确且网络可用；本地编辑不受影响，恢复后会自动重试。',
-  timeout: '连接 DataRoost 服务超时：本地编辑不受影响，稍后会自动重试。',
+    '无法连接 DataRoost 服务：请确认服务已启动、地址正确且网络可用；本地编辑不受影响并进入待同步队列，将在下一次定时或手动同步时重试。',
+  timeout: '连接 DataRoost 服务超时：本地编辑不受影响，将在下一次定时或手动同步时重试。',
   host_permission_missing:
     '缺少该服务地址的 host_permissions：请在 manifest.json 的 host_permissions 添加对应来源并重新加载扩展。',
   payload_too_large: '单条记录超过服务端 512 KiB 限制：请精简内容后重试。',
@@ -144,6 +143,7 @@ function baseStatus(config) {
     initialized: false,
     needsInit: false,
     needsReauth: false,
+    localChangesPending: false,
     baseUrl: config.baseUrl,
     collection: config.collection,
     intervalMinutes: config.intervalMinutes,
@@ -476,6 +476,7 @@ async function syncInternal(trigger, options = {}) {
     }
 
     const finishedAt = nowIso()
+    const pendingCount = Number(stats.pendingCount) || 0
     const status = {
       ...prepared,
       state: failedCount > 0 ? 'synced_with_errors' : 'synced',
@@ -483,11 +484,12 @@ async function syncInternal(trigger, options = {}) {
       initialized: Boolean(stats.initialized),
       needsInit: false,
       needsReauth: false,
+      localChangesPending: pendingCount > 0,
       trigger,
       lastSyncAt: finishedAt,
       lastSummary: summary || null,
       lastInitialize: initSummary || null,
-      pendingCount: Number(stats.pendingCount) || 0,
+      pendingCount,
       failedCount,
       recordCount: Number(stats.recordCount) || 0,
       tombstoneCount: Number(stats.tombstoneCount) || 0,
@@ -531,25 +533,19 @@ async function enqueueSync(trigger, options) {
   return enqueue(() => syncInternal(trigger, options))
 }
 
-async function runAutoSync(trigger) {
+// Local edits only persist locally and into the SDK outbox. They never trigger
+// a network sync; this flag lets the UI show "待同步" until the next scheduled,
+// manual, startup/install or config-triggered sync completes.
+async function markLocalChangesPending() {
   try {
     const config = await readConfig()
     if (!isConfigured(config)) return
     const status = await readStoredStatus(config)
-    if (status.needsReauth || status.needsInit) return
-    await enqueueSync(trigger)
+    if (status.localChangesPending) return
+    await writeStatus({ ...status, localChangesPending: true, updatedAt: nowIso() })
   } catch (error) {
-    console.warn('[ext-sidepad] 自动同步失败', errorInfo(error).code)
+    console.warn('[ext-sidepad] 更新待同步状态失败', errorInfo(error).code)
   }
-}
-
-let debounceTimer = null
-function scheduleDebouncedSync() {
-  clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => {
-    debounceTimer = null
-    void runAutoSync('storage')
-  }, DEBOUNCE_MS)
 }
 
 async function ensureAlarm(config, { force = false } = {}) {
@@ -611,7 +607,7 @@ async function createDocumentInternal(input) {
   library.records[record.id] = record
   await writeLibrary(library)
   await mirrorRecordToSdk(record)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { record }
 }
 
@@ -657,7 +653,7 @@ async function updateRecordInternal(message) {
   library.records[id] = next
   await writeLibrary(library)
   await mirrorRecordToSdk(next)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { record: next, changed: true }
 }
 
@@ -671,7 +667,7 @@ async function softDeleteInternal(id) {
   library.records[id] = next
   await writeLibrary(library)
   await mirrorRecordToSdk(next)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { record: next }
 }
 
@@ -688,7 +684,7 @@ async function restoreInternal(id) {
   library.records[id] = next
   await writeLibrary(library)
   await mirrorRecordToSdk(next)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { record: next }
 }
 
@@ -704,7 +700,7 @@ async function purgeInternal(id) {
   if (await tryDeleteFromSdk(id)) {
     await writePendingPurges((await readPendingPurges()).filter((item) => item !== id))
   }
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { id, purged: true }
 }
 
@@ -724,7 +720,7 @@ async function emptyTrashInternal() {
   }
   const pendingAfter = await readPendingPurges()
   await writePendingPurges(pendingAfter.filter((id) => !ids.includes(id) || remaining.includes(id)))
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { purged: ids.length }
 }
 
@@ -744,7 +740,7 @@ async function createCategoryInternal(input) {
   library.records[record.id] = record
   await writeLibrary(library)
   await mirrorRecordToSdk(record)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { record }
 }
 
@@ -769,7 +765,7 @@ async function deleteCategoryInternal(id) {
   }
   await writeLibrary(library)
   for (const record of changed) await mirrorRecordToSdk(record)
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { id, unassigned }
 }
 
@@ -802,7 +798,7 @@ async function importBackupInternal(input) {
     const record = merged.records[id]
     if (record) await mirrorRecordToSdk(record)
   }
-  scheduleDebouncedSync()
+  await markLocalChangesPending()
   return { added: merged.added, updated: merged.updated, skipped: merged.skipped, total }
 }
 
@@ -825,20 +821,20 @@ async function saveConfigInternal(input) {
     if (error instanceof ConfigError) throw error
     throw new ConfigError('invalid_config', error.message || '配置不合法')
   }
-  clearTimeout(debounceTimer)
-  debounceTimer = null
   await chrome.storage.local.set({ [CONFIG_KEY]: validated })
   sdkRuntime = null
   await cleanupOldSdkStates(adapterNameFor(validated.baseUrl, validated.collection))
-  await writeStatus(baseStatus(validated))
+  const initialStatus = baseStatus(validated)
+  // Existing local records are pending until the first sync/initialization completes.
+  const library = await readLibrary()
+  if (Object.keys(library.records).length > 0) initialStatus.localChangesPending = true
+  await writeStatus(initialStatus)
   await ensureAlarm(validated, { force: true })
   await syncInternal('config')
   return getStateSnapshotInternal()
 }
 
 async function disconnectInternal() {
-  clearTimeout(debounceTimer)
-  debounceTimer = null
   sdkRuntime = null
   await chrome.storage.local.remove([CONFIG_KEY, PENDING_PURGES_KEY])
   await removeSdkStateKeys(null)
@@ -1017,7 +1013,7 @@ async function handleContextSave(info, tab) {
       library.records[record.id] = record
       await writeLibrary(library)
       await mirrorRecordToSdk(record)
-      scheduleDebouncedSync()
+      await markLocalChangesPending()
       return record
     })
     try {

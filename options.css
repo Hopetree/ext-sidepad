@@ -143,6 +143,7 @@ code {
 .state-badge[data-state="offline"],
 .state-badge[data-state="synced_with_errors"],
 .state-badge[data-state="idle"],
+.state-badge[data-state="pending"],
 .state-badge[data-state="syncing"] {
   color: var(--warning);
   border-color: color-mix(in srgb, var(--warning) 40%, transparent);
@@ -153,6 +154,7 @@ code {
 .state-badge[data-state="offline"]::before,
 .state-badge[data-state="synced_with_errors"]::before,
 .state-badge[data-state="idle"]::before,
+.state-badge[data-state="pending"]::before,
 .state-badge[data-state="syncing"]::before {
   background: var(--warning);
 }

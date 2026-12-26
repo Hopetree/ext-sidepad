@@ -105,7 +105,8 @@ body {
 
 .sync-pill[data-state="offline"] .sync-dot,
 .sync-pill[data-state="needs_init"] .sync-dot,
-.sync-pill[data-state="synced_with_errors"] .sync-dot {
+.sync-pill[data-state="synced_with_errors"] .sync-dot,
+.sync-pill[data-state="pending"] .sync-dot {
   background: var(--warning);
 }
 

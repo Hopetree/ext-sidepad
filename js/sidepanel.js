@@ -251,6 +251,7 @@ function currentBodyText() {
 const SYNC_LABELS = {
   unconfigured: '本地',
   idle: '待同步',
+  pending: '待同步',
   syncing: '同步中',
   synced: '已同步',
   offline: '离线',
@@ -268,11 +269,15 @@ function renderSyncUI() {
   if (config && config.hasToken && status) {
     key = status.state || 'idle'
     if (!SYNC_LABELS[key]) key = 'error'
+    if (key === 'synced' && status.localChangesPending) key = 'pending'
   }
   const label = SYNC_LABELS[key] || '本地'
   els.syncPill.dataset.state = key
   els.syncPillText.textContent = label
-  els.syncPill.title = `DataRoost 同步状态：${label}（点击打开设置）`
+  els.syncPill.title =
+    key === 'pending'
+      ? 'DataRoost 同步状态：待同步（有本地修改等待定时或手动同步；点击打开设置）'
+      : `DataRoost 同步状态：${label}（点击打开设置）`
 }
 
 function bannerButton(label, onClick, { primary = false } = {}) {
@@ -381,7 +386,7 @@ function renderNotices() {
       makeBanner({
         level: 'warning',
         title: 'DataRoost 暂不可用',
-        text: '本地编辑、预览和复制不受影响；恢复连接后会自动补齐同步。',
+        text: '本地编辑、预览和复制不受影响，修改会保持待同步；恢复连接后将在下一次定时同步、手动同步或启动时补齐。',
         actions: [
           {
             label: '重试同步',

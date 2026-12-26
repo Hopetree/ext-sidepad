@@ -62,6 +62,7 @@ const state = {
 const STATE_LABELS = {
   unconfigured: '本地（未配置）',
   idle: '待同步',
+  pending: '待同步（有本地修改）',
   syncing: '同步中…',
   synced: '已同步',
   offline: '离线',
@@ -128,7 +129,9 @@ function stateKey(snapshot) {
   const config = snapshot.config || {}
   if (!config.hasToken) return 'unconfigured'
   const value = snapshot.status && snapshot.status.state
-  return value && STATE_LABELS[value] ? value : 'error'
+  const key = value && STATE_LABELS[value] ? value : 'error'
+  if (key === 'synced' && snapshot.status && snapshot.status.localChangesPending) return 'pending'
+  return key
 }
 
 function setIntervalValue(value) {
@@ -217,7 +220,7 @@ function renderStatus() {
     els.failedText.textContent =
       `${lastError && lastError.message ? `${lastError.message}。` : ''}` +
       `当前有 ${failedCount} 条记录未能同步（如单条内容超过 512 KiB 或载荷不合法，会停止自动重试）。` +
-      '修改或删除对应记录后会自动重试，也可以点击下方按钮重试。'
+      '修改或删除对应记录后会在下一次同步时重试，也可以点击下方按钮立即重试。'
   }
 
   // Conflict notices
@@ -282,7 +285,15 @@ function renderStatus() {
       : '未配置',
   )
   addFact('上次定时触发', status.lastTimerAt ? formatTime(status.lastTimerAt) : '—')
-  addFact('待推送 / 失败记录', `${Number(status.pendingCount) || 0} / ${failedCount}`)
+  addFact('待推送 / 失败记录（上次同步）', `${Number(status.pendingCount) || 0} / ${failedCount}`)
+  addFact(
+    '本地待同步修改',
+    !config.hasToken
+      ? '未配置'
+      : status.localChangesPending
+        ? '有（等待定时同步或点击「立即同步」）'
+        : '无',
+  )
   const summary = status.lastSummary
   const initSummary = status.lastInitialize
   const summaryParts = []
@@ -335,12 +346,17 @@ function describeResult(snapshot) {
   switch (key) {
     case 'synced':
       return { text: `已连接并完成同步。${conflictNote}`, tone: 'ok' }
+    case 'pending':
+      return {
+        text: `有本地修改等待同步，将在下一次定时同步或点击「立即同步」时推送。${conflictNote}`,
+        tone: 'warning',
+      }
     case 'needs_init':
       return { text: '配置已保存：本地与服务器都有数据，请在下方选择「合并」或「以服务器为准」。', tone: 'warning' }
     case 'needs_reauth':
       return { text: `Token 无效、已过期或被吊销：请重新填写有效 Token 并保存。${status.lastError?.hint || ''}`, tone: 'error' }
     case 'offline':
-      return { text: '配置已保存，但暂时无法连接 DataRoost 服务；本地编辑不受影响，恢复后会自动重试。', tone: 'warning' }
+      return { text: '配置已保存，但暂时无法连接 DataRoost 服务；本地编辑不受影响并进入待同步队列，将在下一次定时/手动同步时重试。', tone: 'warning' }
     case 'permission_denied':
       return { text: `配置已保存，但缺少访问权限：${status.lastError?.message || '请检查 host_permissions'}`, tone: 'error' }
     case 'synced_with_errors':

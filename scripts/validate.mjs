@@ -196,7 +196,13 @@ if (exists('js/sidepanel.js')) {
   ok(!read('js/sidepanel.js').includes('存入 ext-sidepad'), 'sidepanel.js must use SidePad in user-facing text')
 }
 if (exists('background.js')) {
-  ok(!read('background.js').includes("'将所选文本存入 ext-sidepad'"), 'context menu title must use SidePad')
+  const background = read('background.js')
+  ok(!background.includes("'将所选文本存入 ext-sidepad'"), 'context menu title must use SidePad')
+  ok(!background.includes('scheduleDebouncedSync'), 'background.js must not trigger network sync on data changes (Plan A)')
+  ok(background.includes('markLocalChangesPending()'), 'background.js must mark local edits as pending for the UI status')
+}
+if (exists('lib/constants.js')) {
+  ok(!read('lib/constants.js').includes('DEBOUNCE_MS'), 'lib/constants.js must not define a network sync debounce constant')
 }
 
 // HTML: no inline scripts, no remote assets, all local references exist.
