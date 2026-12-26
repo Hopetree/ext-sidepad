@@ -204,6 +204,15 @@ if (exists('js/sidepanel.js')) {
     !/addEventListener\(\s*['"]blur['"][\s\S]{0,200}?flushSave\s*\(/.test(sidepanel),
     'autosave must not flush immediately on input blur',
   )
+  ok(sidepanel.includes("from '../lib/editor.js'"), 'sidepanel.js must use the editor indentation helpers')
+  ok(sidepanel.includes('editor-wrap-toggle'), 'sidepanel.js must render the auto-wrap toggle checkbox')
+  ok(sidepanel.includes('EDITOR_PREFS_KEY'), 'sidepanel.js must persist editor preferences')
+}
+if (exists('lib/editor.js')) {
+  ok(
+    /export const TAB_INDENT = ' {4}'/.test(read('lib/editor.js')),
+    'lib/editor.js TAB_INDENT must be four spaces',
+  )
 }
 if (exists('background.js')) {
   const background = read('background.js')

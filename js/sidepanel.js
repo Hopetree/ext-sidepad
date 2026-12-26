@@ -4,11 +4,13 @@
 import {
   CATEGORY_NAME_MAX_LENGTH,
   CONFIG_KEY,
+  EDITOR_PREFS_KEY,
   LIBRARY_KEY,
   MESSAGE,
   STATUS_KEY,
   TITLE_MAX_LENGTH,
 } from '../lib/constants.js'
+import { TAB_INDENT, indentText, outdentText } from '../lib/editor.js'
 import { normalizeLibrary } from '../lib/records.js'
 import {
   activeCategoryId,
@@ -60,6 +62,7 @@ const state = {
   status: null,
   view: 'list', // 'list' | 'editor' | 'trash'
   editorMode: 'edit', // 'edit' | 'preview'
+  editorWrap: true, // soft-wrap preference, persisted in chrome.storage.local
   currentDocId: null,
   categoryFilter: 'all', // 'all' | 'uncategorized' | categoryId
   search: '',
@@ -774,14 +777,36 @@ function renderEditorView() {
 
   const bodyInput = h('textarea', {
     id: 'doc-body',
-    class: 'body-editor',
+    class: `body-editor${state.editorWrap ? '' : ' is-nowrap'}`,
     placeholder: '在这里写 Markdown…',
     'aria-label': 'Markdown 正文',
     spellcheck: false,
+    wrap: state.editorWrap ? 'soft' : 'off',
     value: bodyValue,
   })
   bodyInput.addEventListener('input', () => {
     queuePatch({ body: bodyInput.value })
+  })
+  bodyInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return
+    event.preventDefault()
+    const { selectionStart, selectionEnd, value } = bodyInput
+    if (!event.shiftKey && !value.slice(selectionStart, selectionEnd).includes('\n')) {
+      // Native insertText keeps the undo stack and fires an input event.
+      try {
+        if (document.execCommand('insertText', false, TAB_INDENT)) return
+      } catch {
+        // Fall through to the pure helper below.
+      }
+    }
+    const nextIndent = event.shiftKey
+      ? outdentText(value, selectionStart, selectionEnd, TAB_INDENT)
+      : indentText(value, selectionStart, selectionEnd, TAB_INDENT)
+    if (nextIndent.value !== value) {
+      bodyInput.value = nextIndent.value
+      bodyInput.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    bodyInput.setSelectionRange(nextIndent.selectionStart, nextIndent.selectionEnd)
   })
 
   const categoryPairs = [['', '未分类'], ...categories.map((category) => [category.id, category.name])]
@@ -831,7 +856,30 @@ function renderEditorView() {
     text: Object.keys(state.pendingPatch).length > 0 ? '编辑中…' : '已保存',
     'aria-live': 'polite',
   })
-  const editorMeta = h('div', { class: 'editor-meta' }, categoryPicker, saveStatus)
+  const wrapToggle = h('input', {
+    id: 'editor-wrap-toggle',
+    type: 'checkbox',
+    checked: state.editorWrap,
+  })
+  wrapToggle.addEventListener('change', () => {
+    state.editorWrap = wrapToggle.checked
+    applyEditorWrap(bodyInput)
+    chrome.storage.local
+      .set({ [EDITOR_PREFS_KEY]: { wrap: state.editorWrap } })
+      .catch(() => undefined)
+  })
+  const wrapLabel = h(
+    'label',
+    { class: 'wrap-toggle', title: '编辑时自动换行（默认开启；关闭后长行横向滚动）' },
+    wrapToggle,
+    h('span', { text: '自动换行' }),
+  )
+  const editorMeta = h(
+    'div',
+    { class: 'editor-meta' },
+    categoryPicker,
+    h('div', { class: 'editor-meta-right' }, wrapLabel, saveStatus),
+  )
 
   const editTab = h(
     'button',
@@ -932,10 +980,12 @@ function renderEditorView() {
 
   editorEls = {
     titleInput,
-    bodyInput: state.editorMode === 'edit' ? bodyInput : null,
+    // Keep the textarea reference even in preview mode so the wrap checkbox can update it.
+    bodyInput,
     previewEl,
     categoryDropdown,
     categoryOptionSignature,
+    wrapToggle,
     pinButton,
     saveStatus,
     footerTime,
@@ -962,6 +1012,12 @@ function setSaveStatus(text, isError = false) {
   if (!editorEls.saveStatus) return
   if (editorEls.saveStatus.textContent !== text) editorEls.saveStatus.textContent = text
   editorEls.saveStatus.classList.toggle('is-error', isError)
+}
+
+function applyEditorWrap(textarea) {
+  if (!textarea) return
+  textarea.classList.toggle('is-nowrap', !state.editorWrap)
+  textarea.setAttribute('wrap', state.editorWrap ? 'soft' : 'off')
 }
 
 function updateEditorMeta(record) {
@@ -1481,15 +1537,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     state.library = normalizeLibrary(changes[LIBRARY_KEY].newValue)
     handleLibraryChanged()
   }
+  if (changes[EDITOR_PREFS_KEY]) {
+    const next = changes[EDITOR_PREFS_KEY].newValue
+    state.editorWrap = !next || next.wrap !== false
+    if (state.view === 'editor') {
+      if (editorEls.wrapToggle) editorEls.wrapToggle.checked = state.editorWrap
+      applyEditorWrap(editorEls.bodyInput)
+    }
+  }
   if (changes[STATUS_KEY] || changes[CONFIG_KEY]) void refreshSnapshot()
 })
 
 async function boot() {
   try {
-    const stored = await chrome.storage.local.get(LIBRARY_KEY)
+    const stored = await chrome.storage.local.get([LIBRARY_KEY, EDITOR_PREFS_KEY])
     state.library = normalizeLibrary(stored[LIBRARY_KEY])
+    const prefs = stored[EDITOR_PREFS_KEY]
+    state.editorWrap = !prefs || prefs.wrap !== false
   } catch {
     state.library = { schemaVersion: 1, records: {} }
+    state.editorWrap = true
   }
   renderMain()
   renderCategoryBar()
