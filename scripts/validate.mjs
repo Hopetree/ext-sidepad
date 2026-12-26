@@ -260,9 +260,23 @@ if (exists('package.json')) {
     ok(pkg.license === 'MIT', 'package.json license must be MIT')
     ok(!('dependencies' in pkg) || Object.keys(pkg.dependencies || {}).length === 0, 'runtime dependencies must stay vendored (no npm dependencies)')
     ok(!('version' in pkg), 'package.json must not duplicate the version (manifest.json is the single source)')
+    ok(pkg.scripts?.build === 'node scripts/build.mjs', 'package.json must define the build script (dist/ext-sidepad)')
+    ok(pkg.scripts?.package === 'node scripts/package.mjs', 'package.json must define the package script')
   } catch (error) {
     fail(`package.json is not valid JSON: ${error.message}`)
   }
+}
+
+ok(exists('scripts/build.mjs'), 'missing build script scripts/build.mjs')
+ok(exists('scripts/package.mjs'), 'missing package script scripts/package.mjs')
+for (const rel of ['scripts/build.mjs', 'scripts/package.mjs']) {
+  if (!exists(rel)) continue
+  const text = read(rel)
+  ok(text.includes("ext-sidepad"), `${rel} must reference the project name ext-sidepad`)
+}
+if (exists('scripts/build.mjs')) {
+  const buildScript = read('scripts/build.mjs')
+  ok(buildScript.includes("BUILD_DIR_NAME = 'ext-sidepad'"), 'build script must output dist/ext-sidepad (project name, no version)')
 }
 
 if (exists('.github/workflows/ci.yml')) {
