@@ -10,7 +10,7 @@ import {
   STATUS_KEY,
   TITLE_MAX_LENGTH,
 } from '../lib/constants.js'
-import { TAB_INDENT, indentText, outdentText } from '../lib/editor.js'
+import { TAB_INDENT, indentText, outdentText, splitEditorLines } from '../lib/editor.js'
 import { normalizeLibrary } from '../lib/records.js'
 import {
   activeCategoryId,
@@ -63,6 +63,7 @@ const state = {
   view: 'list', // 'list' | 'editor' | 'trash'
   editorMode: 'edit', // 'edit' | 'preview'
   editorWrap: true, // soft-wrap preference, persisted in chrome.storage.local
+  lineNumbers: true, // show line numbers in edit mode only, persisted in chrome.storage.local
   currentDocId: null,
   categoryFilter: 'all', // 'all' | 'uncategorized' | categoryId
   search: '',
@@ -509,6 +510,7 @@ function emptyState({ title, description, actionLabel, onAction }) {
 
 function renderMain() {
   els.app.dataset.view = state.view
+  if (editorEls.lineNumbersResizeObserver) editorEls.lineNumbersResizeObserver.disconnect()
   els.main.replaceChildren()
   editorEls = {}
   if (state.view === 'list') renderListView()
@@ -864,9 +866,7 @@ function renderEditorView() {
   wrapToggle.addEventListener('change', () => {
     state.editorWrap = wrapToggle.checked
     applyEditorWrap(bodyInput)
-    chrome.storage.local
-      .set({ [EDITOR_PREFS_KEY]: { wrap: state.editorWrap } })
-      .catch(() => undefined)
+    persistEditorPrefs()
   })
   const wrapLabel = h(
     'label',
@@ -874,11 +874,30 @@ function renderEditorView() {
     wrapToggle,
     h('span', { text: '自动换行' }),
   )
+  const lineNumbersToggle = h('input', {
+    id: 'editor-line-numbers-toggle',
+    type: 'checkbox',
+    checked: state.lineNumbers,
+  })
+  lineNumbersToggle.addEventListener('change', () => {
+    state.lineNumbers = lineNumbersToggle.checked
+    persistEditorPrefs()
+    applyEditorLineNumbers()
+  })
+  const lineNumbersLabel = h(
+    'label',
+    {
+      class: 'wrap-toggle line-numbers-toggle',
+      title: '编辑时显示行号（默认开启；仅在编辑状态显示，预览模式不显示）',
+    },
+    lineNumbersToggle,
+    h('span', { text: '显示行号' }),
+  )
   const editorMeta = h(
     'div',
     { class: 'editor-meta' },
     categoryPicker,
-    h('div', { class: 'editor-meta-right' }, wrapLabel, saveStatus),
+    h('div', { class: 'editor-meta-right' }, wrapLabel, lineNumbersLabel, saveStatus),
   )
 
   const editTab = h(
@@ -917,8 +936,35 @@ function renderEditorView() {
 
   const editorBody = h('div', { class: 'editor-body' })
   let previewEl = null
+  let lineNumbersEl = null
+  let lineNumbersInner = null
+  let lineNumbersMirror = null
   if (state.editorMode === 'edit') {
-    editorBody.appendChild(bodyInput)
+    lineNumbersEl = h(
+      'div',
+      {
+        id: 'editor-line-numbers',
+        class: 'line-numbers',
+        'aria-hidden': 'true',
+      },
+      (lineNumbersInner = h('div', { id: 'editor-line-numbers-inner', class: 'line-numbers-inner' })),
+    )
+    lineNumbersEl.hidden = !state.lineNumbers
+    lineNumbersMirror = h('div', {
+      id: 'editor-line-numbers-mirror',
+      class: 'line-number-mirror',
+      'aria-hidden': 'true',
+    })
+    const inputShell = h(
+      'div',
+      { id: 'editor-input-shell', class: 'editor-input-shell' },
+      lineNumbersEl,
+      bodyInput,
+      lineNumbersMirror,
+    )
+    bodyInput.addEventListener('scroll', () => syncEditorLineNumberScroll(bodyInput, lineNumbersInner))
+    bodyInput.addEventListener('input', () => updateEditorLineNumbers())
+    editorBody.appendChild(inputShell)
   } else {
     previewEl = h('div', {
       class: 'markdown-preview',
@@ -983,9 +1029,13 @@ function renderEditorView() {
     // Keep the textarea reference even in preview mode so the wrap checkbox can update it.
     bodyInput,
     previewEl,
+    lineNumbersEl,
+    lineNumbersInner,
+    lineNumbersMirror,
     categoryDropdown,
     categoryOptionSignature,
     wrapToggle,
+    lineNumbersToggle,
     pinButton,
     saveStatus,
     footerTime,
@@ -995,6 +1045,16 @@ function renderEditorView() {
     previewTab,
   }
   if (previewEl) previewEl.appendChild(renderMarkdown(currentBodyText()))
+  if (state.editorMode === 'edit') {
+    updateEditorLineNumbers()
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(() => {
+        if (state.view === 'editor' && state.editorMode === 'edit') updateEditorLineNumbers()
+      })
+      observer.observe(bodyInput)
+      editorEls.lineNumbersResizeObserver = observer
+    }
+  }
 }
 
 function updateEditorPinButton(pinned) {
@@ -1014,10 +1074,89 @@ function setSaveStatus(text, isError = false) {
   editorEls.saveStatus.classList.toggle('is-error', isError)
 }
 
+function persistEditorPrefs() {
+  return chrome.storage.local
+    .set({
+      [EDITOR_PREFS_KEY]: {
+        wrap: state.editorWrap,
+        lineNumbers: state.lineNumbers,
+      },
+    })
+    .catch(() => undefined)
+}
+
 function applyEditorWrap(textarea) {
   if (!textarea) return
   textarea.classList.toggle('is-nowrap', !state.editorWrap)
   textarea.setAttribute('wrap', state.editorWrap ? 'soft' : 'off')
+  updateEditorLineNumbers()
+}
+
+function syncEditorLineNumberScroll(textarea, inner) {
+  if (!textarea || !inner) return
+  inner.style.transform = `translateY(${-textarea.scrollTop}px)`
+}
+
+function applyEditorLineNumbers() {
+  const gutter = editorEls.lineNumbersEl
+  if (!gutter || state.editorMode !== 'edit') return
+  gutter.hidden = !state.lineNumbers
+  if (state.lineNumbers) updateEditorLineNumbers()
+}
+
+function updateEditorLineNumbers() {
+  const textarea = editorEls.bodyInput
+  const gutter = editorEls.lineNumbersEl
+  const inner = editorEls.lineNumbersInner
+  const mirror = editorEls.lineNumbersMirror
+  if (!textarea || !gutter || !inner || !mirror || gutter.hidden) return
+  const lines = splitEditorLines(textarea.value)
+  const cs = getComputedStyle(textarea)
+  const lineHeight = parseFloat(cs.lineHeight) || 20.8
+
+  while (inner.children.length < lines.length) {
+    const lineNumber = inner.children.length + 1
+    inner.appendChild(h('div', { class: 'line-number', text: String(lineNumber) }))
+  }
+  while (inner.children.length > lines.length) inner.lastElementChild.remove()
+
+  // Mirror textarea typography and content width so wrapped logical lines get the same height.
+  const mirrorProps = [
+    'fontFamily',
+    'fontSize',
+    'fontWeight',
+    'fontStyle',
+    'lineHeight',
+    'letterSpacing',
+    'wordSpacing',
+    'textTransform',
+    'tabSize',
+    'whiteSpace',
+    'overflowWrap',
+    'wordBreak',
+  ]
+  for (const prop of mirrorProps) mirror.style[prop] = cs[prop]
+  const paddingLeft = parseFloat(cs.paddingLeft) || 0
+  const paddingRight = parseFloat(cs.paddingRight) || 0
+  mirror.style.width = `${Math.max(0, textarea.clientWidth - paddingLeft - paddingRight)}px`
+  while (mirror.children.length < lines.length) {
+    mirror.appendChild(h('div', { class: 'line-number-mirror-line' }))
+  }
+  while (mirror.children.length > lines.length) mirror.lastElementChild.remove()
+  for (let index = 0; index < lines.length; index += 1) {
+    const mirrorLine = mirror.children[index]
+    mirrorLine.style.minHeight = `${lineHeight}px`
+    mirrorLine.textContent = lines[index].length > 0 ? lines[index] : '\u200b'
+  }
+  const digits = Math.max(2, String(lines.length).length)
+  gutter.style.width = `calc(${digits}ch + 20px)`
+  for (let index = 0; index < lines.length; index += 1) {
+    const height = mirror.children[index].getBoundingClientRect().height || lineHeight
+    inner.children[index].style.height = `${height}px`
+  }
+  inner.style.paddingTop = cs.paddingTop
+  inner.style.paddingBottom = cs.paddingBottom
+  syncEditorLineNumberScroll(textarea, inner)
 }
 
 function updateEditorMeta(record) {
@@ -1541,9 +1680,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (changes[EDITOR_PREFS_KEY]) {
     const next = changes[EDITOR_PREFS_KEY].newValue
     state.editorWrap = !next || next.wrap !== false
+    state.lineNumbers = !next || next.lineNumbers !== false
     if (state.view === 'editor') {
       if (editorEls.wrapToggle) editorEls.wrapToggle.checked = state.editorWrap
+      if (editorEls.lineNumbersToggle) editorEls.lineNumbersToggle.checked = state.lineNumbers
       applyEditorWrap(editorEls.bodyInput)
+      applyEditorLineNumbers()
     }
   }
   if (changes[STATUS_KEY] || changes[CONFIG_KEY]) void refreshSnapshot()
@@ -1555,9 +1697,11 @@ async function boot() {
     state.library = normalizeLibrary(stored[LIBRARY_KEY])
     const prefs = stored[EDITOR_PREFS_KEY]
     state.editorWrap = !prefs || prefs.wrap !== false
+    state.lineNumbers = !prefs || prefs.lineNumbers !== false
   } catch {
     state.library = { schemaVersion: 1, records: {} }
     state.editorWrap = true
+    state.lineNumbers = true
   }
   renderMain()
   renderCategoryBar()

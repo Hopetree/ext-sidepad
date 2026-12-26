@@ -1,7 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { TAB_INDENT, indentText, outdentText } from '../lib/editor.js'
+import { TAB_INDENT, indentText, outdentText, splitEditorLines } from '../lib/editor.js'
+
+test('splitEditorLines keeps logical lines, empty lines and a trailing newline', () => {
+  assert.deepEqual(splitEditorLines(''), [''])
+  assert.deepEqual(splitEditorLines('one\ntwo'), ['one', 'two'])
+  assert.deepEqual(splitEditorLines('one\n'), ['one', ''])
+  assert.deepEqual(splitEditorLines('\n\n'), ['', '', ''])
+  assert.deepEqual(splitEditorLines('a\n\nb'), ['a', '', 'b'])
+  assert.deepEqual(splitEditorLines(null), [''])
+})
 
 test('TAB_INDENT is four spaces', () => {
   assert.equal(TAB_INDENT, '    ')

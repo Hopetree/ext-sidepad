@@ -764,8 +764,10 @@ body {
 
 .editor-meta-right {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   margin-left: auto;
 }
 
@@ -932,6 +934,24 @@ body {
   position: relative;
 }
 
+.editor-input-shell {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.editor-input-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .body-editor {
   flex: 1;
   width: 100%;
@@ -952,6 +972,18 @@ body {
   box-shadow: var(--shadow);
 }
 
+.editor-input-shell .body-editor {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .body-editor.is-nowrap {
   white-space: pre;
   overflow-wrap: normal;
@@ -967,6 +999,56 @@ body {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.editor-input-shell .body-editor:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.line-numbers {
+  flex: 0 0 auto;
+  width: calc(2ch + 20px);
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.line-numbers-inner {
+  padding: 10px 8px 10px 10px;
+  will-change: transform;
+}
+
+.line-number {
+  min-height: 1.6em;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.line-number-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.line-number-mirror-line {
+  display: block;
+  margin: 0;
+  padding: 0;
 }
 
 .editor-footer {

@@ -211,13 +211,22 @@ if (exists('js/sidepanel.js')) {
   )
   ok(sidepanel.includes("from '../lib/editor.js'"), 'sidepanel.js must use the editor indentation helpers')
   ok(sidepanel.includes('editor-wrap-toggle'), 'sidepanel.js must render the auto-wrap toggle checkbox')
+  ok(sidepanel.includes('editor-line-numbers-toggle'), 'sidepanel.js must render the line numbers toggle checkbox')
+  ok(
+    sidepanel.includes('editor-line-numbers') && sidepanel.includes('updateEditorLineNumbers'),
+    'sidepanel.js must render line numbers aligned to the editor body',
+  )
   ok(sidepanel.includes('EDITOR_PREFS_KEY'), 'sidepanel.js must persist editor preferences')
+  const sidepanelCss = exists('sidepanel.css') ? read('sidepanel.css') : ''
+  ok(
+    sidepanelCss.includes('.editor-input-shell') && sidepanelCss.includes('.line-numbers'),
+    'sidepanel.css must style the editor input shell and line number gutter',
+  )
 }
 if (exists('lib/editor.js')) {
-  ok(
-    /export const TAB_INDENT = ' {4}'/.test(read('lib/editor.js')),
-    'lib/editor.js TAB_INDENT must be four spaces',
-  )
+  const editorLib = read('lib/editor.js')
+  ok(/export const TAB_INDENT = ' {4}'/.test(editorLib), 'lib/editor.js TAB_INDENT must be four spaces')
+  ok(editorLib.includes('splitEditorLines'), 'lib/editor.js must expose splitEditorLines for line numbers')
 }
 if (exists('background.js')) {
   const background = read('background.js')
