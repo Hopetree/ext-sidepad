@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+// Static checks for ext-sidepad: manifest, code safety, assets, docs and workflow.
+// Uses only Node.js built-ins so CI needs no dependency install.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const errors = []
+const notes = []
+
+function fail(message) {
+  errors.push(message)
+}
+
+function ok(condition, message) {
+  if (!condition) fail(message)
+  return condition
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8')
+}
+
+function exists(rel) {
+  return fs.existsSync(path.join(ROOT, rel))
+}
+
+function walk(dir, filter) {
+  const result = []
+  const full = path.join(ROOT, dir)
+  if (!fs.existsSync(full)) return result
+  for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+    const rel = path.posix.join(dir, entry.name)
+    if (entry.isDirectory()) result.push(...walk(rel, filter))
+    else if (!filter || filter(rel)) result.push(rel)
+  }
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// 1. Manifest
+
+const manifestPath = path.join(ROOT, 'manifest.json')
+let manifest = null
+try {
+  manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+} catch (error) {
+  fail(`manifest.json is not valid JSON: ${error.message}`)
+}
+
+if (manifest) {
+  ok(manifest.manifest_version === 3, 'manifest_version must be 3')
+  ok(manifest.name === 'ext-sidepad', `manifest name must be "ext-sidepad" (got ${JSON.stringify(manifest.name)})`)
+  ok(/^\d+\.\d+\.\d+$/.test(String(manifest.version || '')), 'manifest version must be semver x.y.z')
+  ok(typeof manifest.description === 'string' && manifest.description.trim().length > 0, 'manifest description is required')
+  ok(Number(manifest.minimum_chrome_version) >= 116, 'minimum_chrome_version must be >= 116 for sidePanel.open')
+
+  const expectedPermissions = ['storage', 'alarms', 'contextMenus', 'sidePanel']
+  const permissions = Array.isArray(manifest.permissions) ? [...manifest.permissions].sort() : []
+  ok(
+    JSON.stringify(permissions) === JSON.stringify([...expectedPermissions].sort()),
+    `permissions must be exactly ${expectedPermissions.join(', ')} (got ${permissions.join(', ') || 'none'})`,
+  )
+  ok(
+    JSON.stringify(manifest.host_permissions) === JSON.stringify(['http://127.0.0.1:8654/*']),
+    'host_permissions must contain only http://127.0.0.1:8654/*',
+  )
+  ok(!manifest.optional_permissions || manifest.optional_permissions.length === 0, 'no optional_permissions expected')
+  ok(!manifest.externally_connectable, 'externally_connectable must not be declared')
+  ok(!manifest.web_accessible_resources || manifest.web_accessible_resources.length === 0, 'no web_accessible_resources expected')
+
+  ok(manifest.background?.service_worker === 'background.js', 'background.service_worker must be background.js')
+  ok(manifest.background?.type === 'module', 'background.type must be module')
+  ok(manifest.side_panel?.default_path === 'sidepanel.html', 'side_panel.default_path must be sidepanel.html')
+  ok(manifest.options_page === 'options.html', 'options_page must be options.html')
+  ok(manifest.action && !manifest.action.default_popup, 'action must not define default_popup (uses side panel)')
+  for (const size of ['16', '32', '48', '128']) {
+    ok(manifest.icons?.[size] === `icons/icon${size}.png`, `icons.${size} must be icons/icon${size}.png`)
+    ok(manifest.action?.default_icon?.[size] === `icons/icon${size}.png`, `action.default_icon.${size} must be icons/icon${size}.png`)
+  }
+  const command = manifest.commands?.['open-sidepad']
+  ok(Boolean(command), 'commands.open-sidepad is required')
+  ok(Boolean(command?.suggested_key?.default), 'open-sidepad command needs a default suggested key')
+  ok(Boolean(command?.description), 'open-sidepad command needs a description')
+  const csp = manifest.content_security_policy?.extension_pages || ''
+  ok(csp.includes("script-src 'self'"), "CSP extension_pages must include script-src 'self'")
+  ok(!/unsafe-eval|unsafe-inline|https?:/i.test(csp), 'CSP must not allow unsafe-eval, unsafe-inline or remote scripts')
+}
+
+// ---------------------------------------------------------------------------
+// 2. Runtime files, syntax and imports
+
+const runtimeTop = [
+  'background.js',
+  'sidepanel.html',
+  'sidepanel.css',
+  'options.html',
+  'options.css',
+  'manifest.json',
+]
+for (const rel of runtimeTop) ok(exists(rel), `missing runtime file: ${rel}`)
+for (const dir of ['css', 'js', 'lib', 'vendor', 'icons']) {
+  ok(exists(dir), `missing runtime directory: ${dir}`)
+}
+
+const ownJs = ['background.js', ...walk('lib', (f) => f.endsWith('.js')), ...walk('js', (f) => f.endsWith('.js'))]
+for (const rel of ownJs) {
+  const res = spawnSync(process.execPath, ['--check', path.join(ROOT, rel)], { encoding: 'utf8' })
+  if (res.status !== 0) fail(`syntax error in ${rel}: ${res.stderr || res.stdout}`)
+}
+
+const vendorJs = walk('vendor', (f) => f.endsWith('.js'))
+const allJs = [...ownJs, ...vendorJs]
+const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g
+for (const rel of [...ownJs, ...vendorJs]) {
+  const text = read(rel)
+  let match
+  while ((match = importRe.exec(text))) {
+    const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), match[1]))
+    if (!exists(target)) fail(`${rel} imports missing file ${match[1]}`)
+  }
+}
+
+// Forbidden dynamic code and direct network usage outside the vendored DataRoost SDK.
+for (const rel of allJs) {
+  const text = read(rel)
+  ok(!/\beval\s*\(/.test(text), `${rel} must not use eval()`)
+  ok(!/\bnew\s+Function\b/.test(text), `${rel} must not use new Function`)
+}
+for (const rel of ownJs) {
+  const text = read(rel)
+  ok(!/\bsetInterval\s*\(/.test(text), `${rel} must not use setInterval (use chrome.alarms in the service worker)`)
+  ok(!/\bfetch\s*\(/.test(text), `${rel} must not call fetch() directly; network access belongs to the vendored DataRoost SDK`)
+  ok(!/\bXMLHttpRequest\b/.test(text), `${rel} must not use XMLHttpRequest`)
+  ok(!/\bWebSocket\b/.test(text), `${rel} must not use WebSocket`)
+  ok(!/https?:\/\/(?!127\.0\.0\.1:8654|example\.invalid)/.test(text.replace(/\/\/[^\n]*/g, '')), `${rel} contains an unexpected remote URL`)
+}
+
+// Hardcoded tokens (long dr_ values) must never appear in runtime files or repo.
+const tokenLike = /dr_[A-Za-z0-9_-]{24,}/g
+const repoFiles = [
+  ...runtimeTop,
+  ...walk('css'),
+  ...walk('js'),
+  ...walk('lib'),
+  ...walk('vendor'),
+  'README.md',
+  'CONTRIBUTING.md',
+  'SECURITY.md',
+  'CHANGELOG.md',
+  'THIRD_PARTY_NOTICES.md',
+  'package.json',
+  ...walk('.github'),
+].filter((rel) => exists(rel) && !rel.endsWith('.png'))
+for (const rel of repoFiles) {
+  const text = rel.endsWith('dataroost-sync.esm.js') ? '' : read(rel)
+  const match = text.match(tokenLike)
+  if (match) {
+    // Regex literals in source look like dr_[A-Za-z0-9_-]+ and do not match 24+ chars.
+    fail(`${rel} appears to contain a hardcoded DataRoost token (${match[0].slice(0, 6)}…)`)
+  }
+}
+
+// HTML: no inline scripts, no remote assets, all local references exist.
+for (const rel of ['sidepanel.html', 'options.html']) {
+  const html = read(rel)
+  ok(!/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(html), `${rel} must not contain inline <script> blocks`)
+  ok(!/\son[a-z]+\s*=\s*["']/i.test(html), `${rel} must not contain inline event handler attributes`)
+  ok(!/javascript:/i.test(html), `${rel} must not contain javascript: URLs`)
+  ok(!/(?:src|href)\s*=\s*["']https?:/i.test(html), `${rel} must not load remote assets`)
+  const refRe = /(?:src|href)\s*=\s*"([^"]+)"/g
+  let match
+  while ((match = refRe.exec(html))) {
+    const ref = match[1]
+    if (ref.startsWith('#') || ref.startsWith('data:')) continue
+    ok(exists(ref), `${rel} references missing local asset: ${ref}`)
+  }
+}
+
+// CSS: local url() references exist; no @import of remote resources.
+for (const rel of [...walk('css'), 'sidepanel.css', 'options.css']) {
+  const css = read(rel)
+  ok(!/@import\s+(?:url\()?["']?https?:/i.test(css), `${rel} must not @import remote resources`)
+  const urlRe = /url\(\s*["']?([^"')]+)["']?\s*\)/g
+  let match
+  while ((match = urlRe.exec(css))) {
+    if (/^data:/i.test(match[1])) continue
+    fail(`${rel} contains unexpected url() reference: ${match[1]}`)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Icons and vendored libraries
+
+for (const size of [16, 32, 48, 128]) {
+  const rel = `icons/icon${size}.png`
+  if (!ok(exists(rel), `missing icon ${rel}`)) continue
+  const buf = fs.readFileSync(path.join(ROOT, rel))
+  ok(
+    buf.length > 8 && buf[0] === 0x89 && buf.subarray(1, 4).toString() === 'PNG',
+    `${rel} is not a PNG file`,
+  )
+}
+
+const vendorRequired = {
+  'vendor/dataroost-sync.esm.js': 'vendor/LICENSE-dataroost-sync.txt',
+  'vendor/marked.min.js': 'vendor/LICENSE-marked.txt',
+  'vendor/purify.min.js': 'vendor/LICENSE-dompurify.txt',
+  'vendor/js-yaml.min.js': 'vendor/LICENSE-js-yaml.txt',
+  'vendor/highlight.min.js': 'vendor/LICENSE-highlight.js.txt',
+  'vendor/smol-toml.min.js': 'vendor/LICENSE-smol-toml.txt',
+}
+for (const [file, license] of Object.entries(vendorRequired)) {
+  ok(exists(file) && fs.statSync(path.join(ROOT, file)).size > 0, `missing vendored library ${file}`)
+  ok(exists(license) && fs.statSync(path.join(ROOT, license)).size > 0, `missing license text ${license}`)
+}
+ok(exists('vendor/README.md'), 'missing vendor/README.md')
+ok(exists('THIRD_PARTY_NOTICES.md'), 'missing THIRD_PARTY_NOTICES.md')
+
+// ---------------------------------------------------------------------------
+// 4. Open-source docs and project identity
+
+const license = exists('LICENSE') ? read('LICENSE') : ''
+ok(license.startsWith('MIT License'), 'LICENSE must be MIT')
+for (const rel of [
+  'README.md',
+  'CONTRIBUTING.md',
+  'SECURITY.md',
+  'CHANGELOG.md',
+  'CODE_OF_CONDUCT.md',
+  'THIRD_PARTY_NOTICES.md',
+  'package.json',
+  '.gitignore',
+  '.editorconfig',
+  '.github/workflows/ci.yml',
+]) {
+  ok(exists(rel), `missing project file: ${rel}`)
+}
+
+if (exists('README.md')) {
+  const firstLine = read('README.md').split(/\r?\n/, 1)[0]
+  ok(firstLine.replace(/\s+$/, '') === '# ext-sidepad', `README.md title must be "# ext-sidepad" (got ${JSON.stringify(firstLine)})`)
+}
+
+if (exists('package.json')) {
+  try {
+    const pkg = JSON.parse(read('package.json'))
+    ok(pkg.name === 'ext-sidepad', 'package.json name must be ext-sidepad')
+    ok(pkg.license === 'MIT', 'package.json license must be MIT')
+    ok(!('dependencies' in pkg) || Object.keys(pkg.dependencies || {}).length === 0, 'runtime dependencies must stay vendored (no npm dependencies)')
+    ok(!('version' in pkg), 'package.json must not duplicate the version (manifest.json is the single source)')
+  } catch (error) {
+    fail(`package.json is not valid JSON: ${error.message}`)
+  }
+}
+
+if (exists('.github/workflows/ci.yml')) {
+  const ci = read('.github/workflows/ci.yml')
+  ok(/pull_request/.test(ci), 'workflow must run on pull_request')
+  ok(/tags:/.test(ci) && /v\*/.test(ci), 'workflow must trigger on v* tags')
+  ok(/upload-artifact/.test(ci), 'workflow must upload the packaged extension artifact')
+  ok(/gh release create/.test(ci), 'workflow must create a GitHub Release with the package attached')
+  ok(/manifest\.json/.test(ci), 'workflow must read the version from manifest.json')
+}
+
+// ---------------------------------------------------------------------------
+// Result
+
+if (errors.length > 0) {
+  console.error(`validate: ${errors.length} error(s)`)
+  for (const error of errors) console.error(`  - ${error}`)
+  process.exit(1)
+}
+notes.push(`${manifest.name} v${manifest.version}`)
+notes.push(`${ownJs.length} first-party JS files, ${vendorJs.length} vendored JS files`)
+console.log(`validate: OK (${notes.join('; ')})`)
