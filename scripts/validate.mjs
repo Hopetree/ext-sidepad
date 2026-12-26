@@ -216,12 +216,19 @@ if (exists('js/sidepanel.js')) {
     sidepanel.includes('editor-line-numbers') && sidepanel.includes('updateEditorLineNumbers'),
     'sidepanel.js must render line numbers aligned to the editor body',
   )
+  ok(
+    sidepanel.includes("h('div', { class: 'mode-actions' }, wrapLabel, lineNumbersLabel, copyFullButton)"),
+    'sidepanel.js must place wrap/line-number toggles left of the copy button in the mode row',
+  )
+  ok(sidepanel.includes("text: '复制'") && !sidepanel.includes('复制全文'), 'sidepanel.js copy button label must be 复制')
   ok(sidepanel.includes('EDITOR_PREFS_KEY'), 'sidepanel.js must persist editor preferences')
   const sidepanelCss = exists('sidepanel.css') ? read('sidepanel.css') : ''
   ok(
     sidepanelCss.includes('.editor-input-shell') && sidepanelCss.includes('.line-numbers'),
     'sidepanel.css must style the editor input shell and line number gutter',
   )
+  ok(sidepanelCss.includes('.mode-actions'), 'sidepanel.css must style the mode row actions group')
+  ok(/\.mode-row\s*\{[^}]*flex-wrap:\s*nowrap/.test(sidepanelCss), 'mode-row must stay single-line (flex-wrap: nowrap)')
 }
 if (exists('lib/editor.js')) {
   const editorLib = read('lib/editor.js')

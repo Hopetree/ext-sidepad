@@ -897,7 +897,7 @@ function renderEditorView() {
     'div',
     { class: 'editor-meta' },
     categoryPicker,
-    h('div', { class: 'editor-meta-right' }, wrapLabel, lineNumbersLabel, saveStatus),
+    h('div', { class: 'editor-meta-right' }, saveStatus),
   )
 
   const editTab = h(
@@ -931,7 +931,7 @@ function renderEditorView() {
       onclick: () => void copyFullText(copyFullButton),
     },
     svgIcon(ICON_PATHS.copy, { strokeWidth: 1.9 }),
-    h('span', { class: 'btn-label', text: '复制全文' }),
+    h('span', { class: 'btn-label', text: '复制' }),
   )
 
   const editorBody = h('div', { class: 'editor-body' })
@@ -1018,7 +1018,12 @@ function renderEditorView() {
     ),
     titleInput,
     editorMeta,
-    h('div', { class: 'mode-row' }, h('div', { class: 'segmented', role: 'tablist' }, editTab, previewTab), copyFullButton),
+    h(
+      'div',
+      { class: 'mode-row' },
+      h('div', { class: 'segmented', role: 'tablist' }, editTab, previewTab),
+      h('div', { class: 'mode-actions' }, wrapLabel, lineNumbersLabel, copyFullButton),
+    ),
     editorBody,
     editorFooter,
   )
@@ -1434,7 +1439,7 @@ async function copyFullText(button) {
   clearTimeout(Number(button.dataset.copyTimer || 0))
   button.dataset.copyTimer = String(
     setTimeout(() => {
-      if (label) label.textContent = '复制全文'
+      if (label) label.textContent = '复制'
       button.classList.remove('is-success', 'is-error')
     }, 1500),
   )

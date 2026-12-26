@@ -868,12 +868,15 @@ body {
 
 .mode-row {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .segmented {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -881,6 +884,7 @@ body {
   border-radius: 8px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .segmented button {
@@ -888,9 +892,10 @@ body {
   background: transparent;
   color: var(--muted);
   border-radius: 5px;
-  padding: 4px 11px;
+  padding: 3px 8px;
   font-size: 12px;
   line-height: 1.3;
+  white-space: nowrap;
   transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
@@ -905,15 +910,44 @@ body {
   color: var(--text);
 }
 
-.copy-full-btn {
-  padding: 4px 9px;
-  font-size: 12px;
+.mode-actions {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mode-actions .wrap-toggle {
+  flex: none;
   gap: 4px;
+  font-size: 11.5px;
+}
+
+.mode-actions .wrap-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+}
+
+.mode-actions .wrap-toggle input[type="checkbox"]::before {
+  width: 7px;
+  height: 7px;
+}
+
+.copy-full-btn {
+  flex: none;
+  padding: 3px 7px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  gap: 3px;
 }
 
 .copy-full-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
 .copy-full-btn.is-success {
@@ -924,6 +958,103 @@ body {
 .copy-full-btn.is-error {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+@media (max-width: 320px) {
+  .app[data-view="editor"] .main {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .mode-row {
+    gap: 4px;
+  }
+
+  .segmented {
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .segmented button {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+
+  .mode-actions {
+    gap: 4px;
+  }
+
+  .mode-actions .wrap-toggle {
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  .mode-actions .wrap-toggle input[type="checkbox"] {
+    width: 13px;
+    height: 13px;
+  }
+
+  .mode-actions .wrap-toggle input[type="checkbox"]::before {
+    width: 7px;
+    height: 7px;
+  }
+
+  .copy-full-btn {
+    padding: 3px 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .copy-full-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+@media (max-width: 280px) {
+  .app[data-view="editor"] .main {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .mode-row {
+    gap: 3px;
+  }
+
+  .segmented button {
+    padding: 3px 5px;
+    font-size: 10.5px;
+  }
+
+  .mode-actions {
+    gap: 3px;
+  }
+
+  .mode-actions .wrap-toggle {
+    gap: 2px;
+    font-size: 10px;
+  }
+
+  .mode-actions .wrap-toggle input[type="checkbox"] {
+    width: 12px;
+    height: 12px;
+  }
+
+  .mode-actions .wrap-toggle input[type="checkbox"]::before {
+    width: 6px;
+    height: 6px;
+  }
+
+  .copy-full-btn {
+    padding: 3px 5px;
+    font-size: 10px;
+    gap: 2px;
+  }
+
+  .copy-full-btn svg {
+    width: 11px;
+    height: 11px;
+  }
 }
 
 .editor-body {
