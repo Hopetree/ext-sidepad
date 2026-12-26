@@ -1,8 +1,8 @@
-# ext-sidepad
+# SidePad
 
 **SidePad** 是常驻浏览器侧边栏的文档编辑工具（Manifest V3）：把需要对照的网页内容、临时文本和常用片段统一写成 Markdown 文本文档，支持自动保存、自定义分类、预览渲染、代码块校验/格式化/高亮、中文搜索与 JSON 备份；默认完全本地，可选接入 DataRoost 服务做本地优先的双向同步。
 
-> **名称约定**：项目与插件标识为 `ext-sidepad`（目录名、`manifest.json` 的 `name`、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip`、备份标识与存储键）；用户界面与浏览器展示名称为 **SidePad**（侧边栏文档编辑工具），体现在 `short_name`、操作标题、命令说明、右键菜单、侧边栏标题/品牌与设置页文案。
+> **名称约定**：插件名称为 **SidePad**（侧边栏文档编辑工具），用于 `manifest.json` 的 `name` / `short_name`、浏览器扩展管理页与界面标题、README 标题、构建目录 `dist/SidePad/`、发布包 `SidePad-<version>.zip`、CI artifact `SidePad-extension` 与 Release 标题。仓库目录名（`ext-sidepad`）、`package.json` 名称（`sidepad`）以及为兼容已有数据而保留的技术标识（备份内 `app: "ext-sidepad"`、备份文件名 `ext-sidepad-backup-*.json`、`chrome.storage` 键、DataRoost SDK 适配器前缀与控制台日志前缀 `[ext-sidepad]`）不属于插件展示名称。
 >
 > 默认不发起任何网络请求；只有你在设置页主动配置 DataRoost 后，扩展才会访问你填写的服务地址。
 
@@ -26,19 +26,19 @@
 
 要求 Chromium 系浏览器（Chrome / Edge 等）**116 或更高版本**（`chrome.sidePanel.open` 所需）。
 
-日常开发与联调的插件源目录**固定为 `dist/ext-sidepad/`**（以项目名命名、不带版本号；每次构建覆盖为最新运行文件）：
+日常开发与联调的插件源目录**固定为 `dist/SidePad/`**（以插件名命名、不带版本号；每次构建覆盖为最新运行文件）：
 
-1. 在项目根目录运行 `npm run build`（或 `npm run package`），生成 `dist/ext-sidepad/`（其中 `manifest.json` 位于目录根）。
+1. 在项目根目录运行 `npm run build`（或 `npm run package`），生成 `dist/SidePad/`（其中 `manifest.json` 位于目录根）。
 2. 打开 `edge://extensions` 或 `chrome://extensions`，开启「开发人员模式」。
-3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择 `dist/ext-sidepad/`。
+3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择 `dist/SidePad/`。
 4. 每次改动后先递增 `manifest.json` 的 `version`，再运行 `npm run build`，并在扩展管理页点击「重新加载」。
 5. 首次安装会自动打开 SidePad 设置页；点击工具栏上的 SidePad 图标即可打开/收起侧边栏。
 
-发布包可从 GitHub Release 下载 `ext-sidepad-<version>.zip`，或用 `npm run package` 本地生成；解压后加载解压目录即可（`manifest.json` 位于根目录）。
+发布包可从 GitHub Release 下载 `SidePad-<version>.zip`，或用 `npm run package` 本地生成；解压后加载解压目录即可（`manifest.json` 位于根目录）。
 
 ```bash
-npm run build     # 生成/刷新 dist/ext-sidepad/（项目名目录，不带版本号，可直接作为插件源加载）
-npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<manifest version>.zip
+npm run build     # 生成/刷新 dist/SidePad/（插件名目录，不带版本号，可直接作为插件源加载）
+npm run package   # 先构建 dist/SidePad/，再生成 dist/SidePad-<manifest version>.zip
 ```
 
 ## 使用说明
@@ -99,7 +99,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 
      ```bash
      python3.12 -B -m dataroost create-token \
-       --name "ext-sidepad" --kind extension --collection ext.sidepad.data
+       --name "SidePad" --kind extension --collection ext.sidepad.data
      ```
 
 ### 扩展内配置
@@ -187,7 +187,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 ### 验证清单（手动）
 
-1. `edge://extensions` / `chrome://extensions` 开启开发者模式，加载 `dist/ext-sidepad/`（或解压后的发布包目录）。
+1. `edge://extensions` / `chrome://extensions` 开启开发者模式，加载 `dist/SidePad/`（或解压后的发布包目录）。
 2. 设置页填写服务地址、Token、集合名、间隔并保存；确认拉取到服务器已有数据或成功创建集合。
 3. 新建/修改文档：确认本地立即保存、侧边栏状态胶囊与设置页显示「待同步」，且等待数秒后服务端**仍未被写入**（数据变化不触发联网同步）；点击设置页「立即同步」后服务端出现对应记录或版本更新，状态恢复「已同步」。
 4. 断开服务（或 DevTools Offline）后修改文档：本地可读写并保持「待同步」/「离线」；恢复连接后点击「立即同步」或等待一个定时周期，outbox 自动补齐。
@@ -248,8 +248,8 @@ ext-sidepad/
 ├── tests/                     # node:test 单元测试
 ├── scripts/
 │   ├── validate.mjs           # 静态校验
-│   ├── build.mjs              # 生成 dist/ext-sidepad/（项目名，无版本号）
-│   └── package.mjs            # 刷新 dist/ext-sidepad/ 并生成、验证发布 zip
+│   ├── build.mjs              # 生成 dist/SidePad/（插件名，无版本号）
+│   └── package.mjs            # 刷新 dist/SidePad/ 并生成、验证发布 zip
 ├── .github/workflows/ci.yml   # 校验、测试、打包、artifact、tag Release
 ├── README.md / CONTRIBUTING.md / SECURITY.md / CODE_OF_CONDUCT.md
 ├── CHANGELOG.md / LICENSE / THIRD_PARTY_NOTICES.md
@@ -264,14 +264,14 @@ ext-sidepad/
 npm test             # node --test tests/*.test.js
 npm run validate     # manifest/权限/CSP/代码安全/文档/工作流静态校验
 npm run check        # validate + test
-npm run build        # 生成/刷新 dist/ext-sidepad/（项目名，不带版本号，直接作为插件源加载）
-npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<version>.zip 并校验
+npm run build        # 生成/刷新 dist/SidePad/（插件名目录，不带版本号，直接作为插件源加载）
+npm run package      # 先刷新 dist/SidePad/，再生成 dist/SidePad-<version>.zip 并校验
 ```
 
 **版本与构建约定（必须遵守）**：
 
 - 每次改动都必须递增 `manifest.json` 的 `version`（语义化版本：修复用 patch、向后兼容的功能用 minor、破坏性变更用 major），同步更新 `CHANGELOG.md` 对应版本条目；`package.json` 不写 `version`，`manifest.json` 是唯一版本来源。
-- 每次构建（`npm run build` 或 `npm run package`）都会清理并重新生成 `dist/ext-sidepad/`：目录名固定为项目名 `ext-sidepad`、不带版本号，内容是可直接「加载已解压」的运行时文件。请始终把 `dist/ext-sidepad/` 作为浏览器里的插件源目录。
+- 每次构建（`npm run build` 或 `npm run package`）都会清理并重新生成 `dist/SidePad/`：目录名固定为插件名 `SidePad`、不带版本号，内容是可直接「加载已解压」的运行时文件。请始终把 `dist/SidePad/` 作为浏览器里的插件源目录。
 - 构建会清理 `dist/` 中旧版本的发布 zip，避免误加载旧包；`dist/` 整体被 `.gitignore` 忽略，不提交到版本库。
 
 修改代码后请重新运行 `npm run build`，在浏览器扩展管理页点击「重新加载」并手动验证侧边栏与设置页。贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
@@ -280,14 +280,14 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 
 `.github/workflows/ci.yml`：
 
-- `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.7.1` ↔ `1.7.1`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/SidePad/`，再生成 `dist/SidePad-<version>.zip`），并上传 artifact `SidePad-extension`（内容为 `dist/SidePad-<version>.zip`）。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.8.0` ↔ `1.8.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `SidePad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.7.1 && git push origin v1.7.1`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.7.1.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.8.0 && git push origin v1.8.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `SidePad-1.8.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
@@ -302,4 +302,4 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 ext-sidepad contributors。第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[MIT](LICENSE) © 2026 SidePad contributors。第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
