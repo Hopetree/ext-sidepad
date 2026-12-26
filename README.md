@@ -9,7 +9,7 @@
 ## 功能
 
 - **侧边栏**：点击工具栏图标打开/收起；快捷键 `Alt+Shift+S` 唤起（可在 `chrome://extensions/shortcuts` 自定义）；窄侧边栏布局，浅色/深色跟随系统。
-- **统一文本文档**：所有内容都是 Markdown 文本文档；**新建文档默认进入编辑模式，打开已有文档默认进入预览模式**，顶部可随时在「编辑 / 预览」间切换；输入停止 2 秒后自动保存；`Tab` 键缩进 4 个空格（支持多行选中整体缩进与 `Shift+Tab` 反缩进）；编辑区提供「自动换行」勾选框（默认开启）；支持「复制全文」。
+- **统一文本文档**：所有内容都是 Markdown 文本文档；**新建文档默认进入编辑模式，打开已有文档默认进入预览模式**，顶部可随时在「编辑 / 预览」间切换；输入停止 2 秒后自动保存；`Tab` 键缩进 4 个空格（支持多行选中整体缩进与 `Shift+Tab` 反缩进）；编辑区提供「自动换行」与「显示行号」自定义勾选框（均默认开启，行号仅在编辑状态显示）；支持「复制全文」。
 - **分类管理**：可创建、重命名、删除分类；每篇文档归属一个分类（或未分类）。文档列表支持按分类筛选、置顶、搜索标题/正文/分类名；删除分类时其中的文档自动变为未分类，不会删除文档。
 - **Markdown 预览**：标题、列表、引用、链接（新标签打开）、表格、加粗、行内代码等（marked + DOMPurify 本地渲染，不执行不可信 HTML；预览中的远程图片会被替换为占位符，避免隐式联网）。
 - **代码块处理**：
@@ -49,6 +49,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 - 编辑区为纯文本等宽字体；标题与正文采用 **2 秒防抖自动保存**——停止输入满 2 秒才写入本地，编辑过程中不会频繁保存，输入框失焦也不会提前保存。切换预览、返回列表、删除、分类/置顶操作、隐藏或关闭页面时会先保存待保存内容，避免丢失修改。
 - **Tab 缩进**：在正文编辑区按 `Tab` 插入 **4 个空格**（不再切换焦点）；选中多行时按 `Tab` 为每个选中行缩进 4 个空格；`Shift+Tab` 反缩进（每行移除最多 4 个行首空格或一个制表符）。插入/缩进会触发现有自动保存防抖。
 - **自动换行**：编辑区右上角提供「自动换行」自定义勾选框，**默认开启**；取消勾选后正文不自动换行、长行横向滚动。该偏好保存在本机 `chrome.storage.local` 的 `sidepad:editor-prefs`（不参与 DataRoost 同步），重新打开/重载后保持。
+- **显示行号**：编辑区右上角提供「显示行号」自定义勾选框，**默认开启**；开启时**仅在编辑状态显示行号**（预览模式不显示），关闭后编辑状态也不显示。行号按逻辑行编号，随自动换行折行高度、正文行数与竖向滚动同步（侧栏宽度变化时自动重算），与「自动换行」偏好一起保存在本机 `sidepad:editor-prefs` 的 `lineNumbers` 字段（不参与 DataRoost 同步）。
 - 分类栏包含「全部」「未分类」、各分类及「管理分类」入口；在某个分类筛选下新建文档会自动归入该分类。
 - 回收站中可恢复文档或彻底删除（彻底删除会同步删除 DataRoost 中的对应记录，无法恢复）。
 
@@ -198,7 +199,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
   - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
   - 状态摘要：`sidepad:dataroost-status`（不含 Token）：`state` 取值为 `unconfigured / idle / syncing / synced / offline / needs_init / needs_reauth / permission_denied / error / synced_with_errors`，并包含 `localChangesPending`、`pendingCount`、`failedCount`、`timerSyncCount`、`lastTimerAt`、`conflicts` 等字段。
   - SDK 状态/outbox/游标：由 `adapters.chromeStorage({ name })` 保存在 `dataroost:sidepad-<hash>-<collection>:state`；适配器名称按「服务地址 + 集合名」哈希生成，Token 轮换保留同步状态，切换地址或集合时清理旧的 SDK 缓存。
-  - 编辑器偏好：`sidepad:editor-prefs`（`{ wrap: true | false }`，默认 `wrap: true`，仅本机保存，不参与同步）。
+  - 编辑器偏好：`sidepad:editor-prefs`（`{ wrap: true | false, lineNumbers: true | false }`，默认 `{ wrap: true, lineNumbers: true }`，仅本机保存，不参与同步；`lineNumbers` 仅在编辑状态生效，预览模式不显示行号）。
 
 ### 验证清单（手动）
 
@@ -287,7 +288,7 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 
 **版本与构建约定（必须遵守）**：
 
-- 每次改动都必须递增 `manifest.json` 的 `version`（语义化版本：修复用 patch、向后兼容的功能用 minor、破坏性变更用 major），同步更新 `CHANGELOG.md` 对应版本条目；`package.json` 不写 `version`，`manifest.json` 是唯一版本来源。
+- 每次改动都必须递增 `manifest.json` 的 `version`（语义化版本：小改动/细节调整用 patch，较大的向后兼容功能用 minor，破坏性变更用 major），同步更新 `CHANGELOG.md` 对应版本条目；`package.json` 不写 `version`，`manifest.json` 是唯一版本来源。
 - 每次构建（`npm run build` 或 `npm run package`）都会清理并重新生成 `dist/ext-sidepad/`：目录名固定为 `ext-sidepad`、不带版本号，内容是可直接「加载已解压」的运行时文件。请始终把 `dist/ext-sidepad/` 作为浏览器里的插件源目录。
 - 构建会清理 `dist/` 中旧版本的发布 zip，避免误加载旧包；`dist/` 整体被 `.gitignore` 忽略，不提交到版本库。
 
@@ -298,13 +299,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.0` ↔ `1.11.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.1` ↔ `1.11.1`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.11.0 && git push origin v1.11.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.11.1 && git push origin v1.11.1`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.1.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 

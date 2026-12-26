@@ -19,7 +19,7 @@ npm run package    # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<m
 ## 提交规范
 
 - 一个提交只做一件逻辑相关的事；提交信息使用祈使句简述目的（例如 `fix: handle empty category name`）。
-- **每次改动都必须递增 `manifest.json` 的 `version`**（语义化版本：修复 patch、兼容功能 minor、破坏性变更 major），并同步更新 `CHANGELOG.md` 对应版本条目，不要把未发布改动留在 `Unreleased` 等待发布。
+- **每次改动都必须递增 `manifest.json` 的 `version`**（语义化版本：小改动/修复用 patch，较大的兼容功能用 minor，破坏性变更用 major），并同步更新 `CHANGELOG.md` 对应版本条目，不要把未发布改动留在 `Unreleased` 等待发布。
 - 修改行为时同步更新测试、`README.md` 与 `CHANGELOG.md`（当前版本条目）。
 - 每次运行 `npm run build` 或 `npm run package` 都会清理并重新生成 `dist/ext-sidepad/`（目录名固定为插件名 SidePad、不带版本号），这是浏览器中加载的插件源目录；`npm run package` 另外生成 `dist/ext-sidepad-<version>.zip` 并清理旧版本 zip。
 - 不在提交中包含 `dist/`、`node_modules/`、个人浏览器配置、真实 DataRoost Token 或任何密钥。
