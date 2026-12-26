@@ -193,7 +193,17 @@ if (exists('options.html')) {
   )
 }
 if (exists('js/sidepanel.js')) {
-  ok(!read('js/sidepanel.js').includes('存入 ext-sidepad'), 'sidepanel.js must use SidePad in user-facing text')
+  const sidepanel = read('js/sidepanel.js')
+  ok(!sidepanel.includes('存入 ext-sidepad'), 'sidepanel.js must use SidePad in user-facing text')
+  const debounce = sidepanel.match(/const SAVE_DEBOUNCE_MS = (\d+)/)
+  ok(
+    debounce && Number(debounce[1]) >= 2000,
+    'sidepanel autosave debounce (SAVE_DEBOUNCE_MS) must be at least 2000ms',
+  )
+  ok(
+    !/addEventListener\(\s*['"]blur['"][\s\S]{0,200}?flushSave\s*\(/.test(sidepanel),
+    'autosave must not flush immediately on input blur',
+  )
 }
 if (exists('background.js')) {
   const background = read('background.js')

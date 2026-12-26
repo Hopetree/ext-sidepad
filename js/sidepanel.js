@@ -24,7 +24,9 @@ import { renderMarkdown } from './markdown.js'
 import { createDropdown } from './dropdown.js'
 import { copyText } from './clipboard.js'
 
-const SAVE_DEBOUNCE_MS = 450
+// Autosave debounce: only persist after 2 seconds without further edits.
+const SAVE_DEBOUNCE_MS = 2000
+const AUTOSAVE_HINT = `${SAVE_DEBOUNCE_MS / 1000} 秒后自动保存`
 
 const els = {
   app: document.getElementById('app'),
@@ -769,9 +771,6 @@ function renderEditorView() {
   titleInput.addEventListener('input', () => {
     queuePatch({ title: titleInput.value })
   })
-  titleInput.addEventListener('blur', () => {
-    if (Object.keys(state.pendingPatch).length > 0) void flushSave()
-  })
 
   const bodyInput = h('textarea', {
     id: 'doc-body',
@@ -783,9 +782,6 @@ function renderEditorView() {
   })
   bodyInput.addEventListener('input', () => {
     queuePatch({ body: bodyInput.value })
-  })
-  bodyInput.addEventListener('blur', () => {
-    if (Object.keys(state.pendingPatch).length > 0) void flushSave()
   })
 
   const categoryPairs = [['', '未分类'], ...categories.map((category) => [category.id, category.name])]
@@ -832,7 +828,7 @@ function renderEditorView() {
   const saveStatus = h('span', {
     id: 'save-status',
     class: 'save-status',
-    text: Object.keys(state.pendingPatch).length > 0 ? '未保存' : '已保存',
+    text: Object.keys(state.pendingPatch).length > 0 ? '编辑中…' : '已保存',
     'aria-live': 'polite',
   })
   const editorMeta = h('div', { class: 'editor-meta' }, categoryPicker, saveStatus)
@@ -888,7 +884,9 @@ function renderEditorView() {
     text: `更新于 ${formatDisplayTime(record.updatedAt)}`,
   })
   const footerLeft = h('span', {
-    text: record.conflictOf ? '冲突副本 · Markdown · 自动保存' : 'Markdown · 自动保存',
+    text: record.conflictOf
+      ? `冲突副本 · Markdown · ${AUTOSAVE_HINT}`
+      : `Markdown · ${AUTOSAVE_HINT}`,
   })
   const editorFooter = h('div', { class: 'editor-footer' }, footerLeft, footerTime)
 
@@ -962,7 +960,7 @@ function updateEditorPinButton(pinned) {
 
 function setSaveStatus(text, isError = false) {
   if (!editorEls.saveStatus) return
-  editorEls.saveStatus.textContent = text
+  if (editorEls.saveStatus.textContent !== text) editorEls.saveStatus.textContent = text
   editorEls.saveStatus.classList.toggle('is-error', isError)
 }
 
@@ -971,8 +969,8 @@ function updateEditorMeta(record) {
   editorEls.footerTime.textContent = `更新于 ${formatDisplayTime(record.updatedAt)}`
   if (editorEls.footerLeft) {
     editorEls.footerLeft.textContent = record.conflictOf
-      ? '冲突副本 · Markdown · 自动保存'
-      : 'Markdown · 自动保存'
+      ? `冲突副本 · Markdown · ${AUTOSAVE_HINT}`
+      : `Markdown · ${AUTOSAVE_HINT}`
   }
   // Update category dropdown only if the option set changed (deleted/renamed categories).
   if (editorEls.categoryDropdown) {
@@ -1172,6 +1170,7 @@ function scheduleSave() {
 function queuePatch(patch) {
   Object.assign(state.pendingPatch, patch)
   setSaveStatus('编辑中…')
+  // Debounced: every new edit restarts the 2 second countdown; no storage write until it elapses.
   scheduleSave()
 }
 
