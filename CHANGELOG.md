@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
+### 变更
+
+- `doc` 集合资源 ID 统一为 `<类型前缀>-<唯一后缀>`（`document-…` / `category-…`）：
+  - `lib/records.js` 新增 `RESOURCE_ID_PREFIXES`、`resourcePrefixForType`、`resourceTypeFromId`（只解析第一个 `-` 之前的前缀）、`isResourceIdForType`、`migrateLegacyResourceId` 与 `createResourceId`；新建文档/分类生成「十六进制毫秒时间戳 + `crypto.randomUUID()` 随机段」后缀，同一类型内唯一并避免已有 ID。
+  - 显式 ID 必须匹配 `kind` 前缀；拒绝无前缀随机串、纯自增序号与裸 UUID；前缀只用于 ID 开头位置；SDK 冲突副本保留原记录前缀，仅在第一个 `-` 之后追加 `~conflict~…` 后缀。
+  - 本地资料库、JSON 备份导入/导出与 DataRoost 拉取记录中的历史无前缀 ID / UUID 按 `<kind>-<oldId>`（超长时用 `<kind>-h<hash>`）确定性迁移，并同步迁移 `categoryId` / `conflictOf`；重复读取、渲染与同步重试保持同一 ID。
+  - `background.js` 创建记录时传入已有记录集合，拉取 SDK 记录与墓碑时迁移历史 ID。
+- 更新 README「资源 ID 前缀约定」（类型 → 前缀对照表）、备份示例与 CONTRIBUTING；`scripts/validate.mjs` 增加前缀约定静态检查；新增并更新 `tests/records.test.js` / `tests/query.test.js`。版本号升至 `1.11.0`。
+
 ## [1.10.0] - 2026-12-27
 
 ### 变更

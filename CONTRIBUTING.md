@@ -35,6 +35,7 @@ npm run package    # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<m
 - 同步触发遵循「本地优先、延迟联网」：本地编辑/分类/删除/导入等只写本地资料库和 SDK 本地 outbox，并标记 `localChangesPending`，**不得**因数据变化直接触发网络同步；联网同步只允许由定时 alarm、手动同步、安装/启动、保存配置、首次接入初始化和重试失败项触发（详见 README「数据同步机制」）。
 - 权限保持最小集合：`permissions` 仅 `storage`、`alarms`、`contextMenus`、`sidePanel`；`host_permissions` 仅默认 DataRoost 地址 `http://127.0.0.1:8654/*`，任意其它地址通过 `optional_host_permissions: ["http://*/*", "https://*/*"]` 在设置页保存时按实际 origin 运行期请求（`chrome.permissions.request`），切换地址后释放旧的可选权限；不要预授权宽泛 host 权限，也不要写死其它地址。新增权限需在 PR 中说明必要性并更新 README。
 - Token 不得写入日志、状态摘要、导出备份或页面回显；仅保存在 `chrome.storage.local` 的配置键中。
+- 资源 ID 前缀约定：`doc` 集合中的每个资源 ID 固定为 `<类型前缀>-<唯一后缀>`，前缀必须等于代码里的业务类型名（当前为 `document-…`、`category-…`，见 `lib/records.js` 的 `RESOURCE_ID_PREFIXES`），不同资源类型不得共用前缀；禁止使用无前缀的纯随机串、纯自增序号或 UUID 裸值作为资源 ID。类型反推只解析第一个 `-` 之前的部分；新 ID 由 `createDocument` / `createCategory` / `createResourceId` 生成并随记录持久化，不得在渲染或同步重试时重新生成；冲突副本必须保留原前缀；旧 ID 迁移须确定性。新增资源类型或修改前缀时同步更新 `README.md`「资源 ID 前缀约定」对照表、`lib/records.js` 注释与测试。
 - 用户可见文案使用简体中文；用户数据一律用 `textContent`/安全 DOM API 渲染，Markdown 预览必须经过 DOMPurify。
 - 下拉控件统一使用 `js/dropdown.js` 的自定义组件，不使用原生 `<select>`（`npm run validate` 会检查）；图标使用内联 SVG，保持浅色/深色主题与禁用态样式一致。
 

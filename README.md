@@ -18,7 +18,7 @@
   - 未标注语言：原样等宽显示 + 复制按钮。
   - 格式化只影响预览与复制结果，不改动 Markdown 源文本。
 - **网页右键保存**：选中网页文本 → 右键 →「将所选文本存入 SidePad」，自动生成新文档（标题取选中文本首行，否则取时间，可在编辑器中修改）。
-- **本地优先与软删除**：数据保存在 `chrome.storage.local`；每条记录有稳定唯一 `id`、`createdAt`、`updatedAt`、`deleted`（及 `deletedAt`）。删除文档先进入回收站，可恢复或彻底删除。
+- **本地优先与软删除**：数据保存在 `chrome.storage.local`；每条记录有稳定唯一 `id`（固定为 `<类型前缀>-<唯一后缀>`，文档 `document-…`、分类 `category-…`，见下文「资源 ID 前缀约定」）、`createdAt`、`updatedAt`、`deleted`（及 `deletedAt`）。删除文档先进入回收站，可恢复或彻底删除。
 - **JSON 备份**：设置页可导出/导入 JSON 备份（包含文档、分类及回收站记录，不包含 DataRoost 配置与 Token）。导入按 ID 合并，同 ID 以 `updatedAt` 较新者为准。
 - **可选 DataRoost 同步**：在 Service Worker 中通过官方 DataRoost 同步 SDK 使用 `doc` 集合同步整个资料库；支持首次接入策略选择、离线 outbox、冲突副本、Token 失效提示与定时/手动/变更触发同步。详见下文。
 
@@ -68,11 +68,11 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
   "exportedAt": "2026-12-26T13:37:02.000Z",
   "records": [
     {
-      "id": "文档或分类的 UUID / 冲突副本 ID",
+      "id": "document-19a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6",
       "kind": "document",
       "title": "标题",
       "body": "Markdown 源文本",
-      "categoryId": "分类 ID 或 null",
+      "categoryId": "category-19a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6",
       "pinned": false,
       "createdAt": "2026-12-26T13:00:00.000Z",
       "updatedAt": "2026-12-26T13:30:00.000Z",
@@ -83,7 +83,22 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 }
 ```
 
-分类记录的 `kind` 为 `category`，使用 `name` 字段。软删除记录（`deleted: true`）会保留在备份中；DataRoost 配置与 Token 永远不会写入备份。
+分类记录的 `kind` 为 `category`，使用 `name` 字段，ID 同样为 `category-<唯一后缀>`；`categoryId` 指向 `category-…` 记录或为 `null`。软删除记录（`deleted: true`）会保留在备份中；DataRoost 配置与 Token 永远不会写入备份。
+
+### 资源 ID 前缀约定（doc 集合）
+
+文档与分类都以记录形式保存在 DataRoost 的 `doc` 集合中。每个资源 ID 固定为 **`<类型前缀>-<唯一后缀>`**：前缀是小写英文业务类型名（与代码中的 `kind` 及 `lib/constants.js` 的 `DOCUMENT_KIND` / `CATEGORY_KIND` 一致，定义在 `lib/records.js` 的 `RESOURCE_ID_PREFIXES`），前缀与后缀之间固定使用一个 `-`。仅凭前缀即可判断资源类型；需要从 ID 反推类型的代码只解析**第一个 `-` 之前**的部分（`resourceTypeFromId(id)`）。
+
+| 资源类型（代码 `kind`） | 前缀 | ID 形式 | 示例 |
+| --- | --- | --- | --- |
+| 文档（`document`） | `document` | `document-<唯一后缀>` | `document-19a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6` |
+| 分类（`category`） | `category` | `category-<唯一后缀>` | `category-19a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6` |
+
+- 不同资源类型使用互不相同的前缀；**不允许**用无前缀的纯随机串、纯自增序号或 UUID 裸值作为资源 ID（显式传入无前缀、裸 UUID 或类型不匹配的 ID 会被 `createDocument` / `createCategory` 以 `invalid_record` 拒绝）。
+- 新建记录时由 `createResourceId()` 生成：后缀为「十六进制毫秒时间戳 + `crypto.randomUUID()` 随机段（十六进制）」，同一类型内保证唯一，并避免与已有记录冲突；生成后随记录持久化，渲染、同步重试或冲突处理不会重新生成，ID 稳定可复现。
+- 冲突副本沿用原记录的前缀（如 `document-<原后缀>~conflict~<stamp>-<rand>`），仍只解析第一个 `-` 之前的前缀判断类型；SDK 追加的 `~conflict~…` 位于后缀内。
+- 读取旧版本数据（`chrome.storage.local` 资料库、JSON 备份或 DataRoost 拉取记录）时，历史无前缀 ID / 裸 UUID / 错误前缀 ID 会确定性迁移为 `<kind>-<oldId>`（超过 200 字节时使用 `<kind>-h<hash>`），并同步迁移 `categoryId` 与 `conflictOf` 引用；同一旧记录在重复读取/重试/多端迁移时得到相同的新 ID。
+- 前缀只出现在 ID 开头的前缀位置，不作为后缀内容或其它用途使用；`scripts/validate.mjs` 与 `tests/records.test.js` 会校验前缀映射、类型推断与拒绝裸 ID 的约定。
 
 ## DataRoost 同步（可选）
 
@@ -177,7 +192,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 #### 同步状态与数据模型
 
 - **唯一同步入口**：同步 SDK 客户端、`chrome.alarms` 监听与同步状态全部在 Background Service Worker（`background.js`，ES module）中；侧边栏与设置页只通过 `chrome.runtime.sendMessage` 通信。监听器在脚本顶层同步注册，不依赖常驻内存，不使用 `setInterval`。
-- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
+- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），记录 ID 固定为 `<类型前缀>-<唯一后缀>`（`document-…` / `category-…`，见「资源 ID 前缀约定」），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
 - **本地存储**：
   - 业务资料库：`sidepad:library`（`chrome.storage.local`，本地优先，DataRoost 未配置/不可用时照常读写）。
   - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
@@ -195,6 +210,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 6. 用另一个客户端或管理台修改同一记录，点击「立即同步」或等待定时周期，确认扩展拉取变更；同一文档并发修改时生成并展示冲突副本。
 7. 在管理台轮换/吊销 Token，确认扩展在下次同步时提示重新配置 Token；重新填写后恢复同步。
 8. 在扩展管理页检查 Service Worker 控制台无异常；检查 `chrome.storage.local` 中 Token 仅存在于配置键且未写入日志。
+9. 新建文档并创建分类后，检查 `chrome.storage.local` 的 `sidepad:library` 与 DataRoost 服务端记录：文档 ID 以 `document-` 开头、分类 ID 以 `category-` 开头，同类型内唯一，后续编辑或重复同步不会改变 ID；冲突副本保留原前缀。
 
 ## 权限与隐私
 
@@ -218,7 +234,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 - 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`；所有下拉选择统一使用共享的可访问自定义组件 `js/dropdown.js`（支持鼠标、键盘方向键/Enter/Escape/首字匹配与 ARIA 状态），图标使用内联 SVG，浅色/深色样式一致。
 - 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
-- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、origin 权限模式、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
+- 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份、资源 ID 前缀与迁移）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、origin 权限模式、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
 - 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
 - 同步：本地打包 DataRoost Sync SDK 0.2.0（`vendor/dataroost-sync.esm.js`，来源与许可证见 `vendor/README.md`）。
 - 测试：Node 内置 `node:test`，无测试框架依赖；`scripts/validate.mjs` 做 manifest/权限/CSP/禁 eval/本地资源/Token 泄漏/文档与工作流静态校验；`scripts/package.mjs` 打包并校验 zip 布局。
@@ -282,13 +298,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.10.0` ↔ `1.10.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.0` ↔ `1.11.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.10.0 && git push origin v1.10.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.10.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.11.0 && git push origin v1.11.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
