@@ -156,6 +156,64 @@ function setTokenVisibility(visible) {
   els.tokenToggle.title = visible ? '隐藏 Token' : '显示 Token'
 }
 
+function permissionPatternFor(rawUrl) {
+  const text = String(rawUrl ?? '').trim()
+  if (!/^https?:\/\/[^\s]+$/i.test(text)) return ''
+  return originPatternFor(text)
+}
+
+function hasHostPermission(pattern) {
+  return new Promise((resolve) => {
+    if (!pattern || typeof chrome.permissions?.contains !== 'function') {
+      resolve(false)
+      return
+    }
+    try {
+      chrome.permissions.contains({ origins: [pattern] }, (granted) => {
+        const error = chrome.runtime.lastError
+        resolve(!error && Boolean(granted))
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
+// Must be called synchronously inside a user gesture (e.g. the save button submit handler).
+function requestHostPermission(pattern) {
+  return new Promise((resolve) => {
+    if (!pattern || typeof chrome.permissions?.request !== 'function') {
+      resolve(false)
+      return
+    }
+    try {
+      chrome.permissions.request({ origins: [pattern] }, (granted) => {
+        const error = chrome.runtime.lastError
+        resolve(!error && Boolean(granted))
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
+function removeHostPermission(pattern) {
+  return new Promise((resolve) => {
+    if (!pattern || typeof chrome.permissions?.remove !== 'function') {
+      resolve(false)
+      return
+    }
+    try {
+      chrome.permissions.remove({ origins: [pattern] }, (removed) => {
+        void chrome.runtime.lastError
+        resolve(Boolean(removed))
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
 function populateConfigForm(snapshot) {
   const config = snapshot.config || {}
   els.baseUrl.value = config.baseUrl || DEFAULT_BASE_URL
@@ -163,10 +221,12 @@ function populateConfigForm(snapshot) {
   setIntervalValue(config.intervalMinutes || 5)
   els.token.value = ''
   setTokenVisibility(false)
-  updateConfigHints()
+  void updateConfigHints()
 }
 
-function updateConfigHints() {
+let hintRequestSeq = 0
+
+async function updateConfigHints() {
   const snapshot = state.snapshot
   if (!snapshot) return
   const config = snapshot.config || {}
@@ -176,25 +236,31 @@ function updateConfigHints() {
     : '当前未配置 Token'
 
   const rawUrl = els.baseUrl.value.trim() || DEFAULT_BASE_URL
-  const patterns = snapshot.manifestHostPermissions || []
-  const validUrl = /^https?:\/\/[^\s]+$/i.test(rawUrl)
   const note = els.hostPermissionNote
-  if (!validUrl) {
+  const pattern = permissionPatternFor(rawUrl)
+  if (!pattern) {
+    hintRequestSeq += 1
     note.hidden = false
     note.className = 'inline-note is-warning'
-    note.textContent = '服务地址必须以 http:// 或 https:// 开头。'
+    note.textContent = '服务地址必须以 http:// 或 https:// 开头且为合法地址。'
     return
   }
-  if (hostPermissionCovers(patterns, rawUrl)) {
-    note.hidden = false
+  const seq = ++hintRequestSeq
+  let granted = false
+  try {
+    granted = await hasHostPermission(pattern)
+  } catch {
+    granted = false
+  }
+  if (seq !== hintRequestSeq) return
+  note.hidden = false
+  if (granted) {
     note.className = 'inline-note is-ok'
-    note.textContent = `当前 manifest 已授权来源：${originPatternFor(rawUrl)}`
+    note.textContent = `已授权该服务地址的站点访问权限：${pattern}`
   } else {
-    note.hidden = false
     note.className = 'inline-note is-warning'
     note.textContent =
-      `当前地址 ${originPatternFor(rawUrl)} 不在 manifest host_permissions 中（仅包含：${patterns.join('、') || '无'}）。` +
-      '本地功能仍可用；要同步到该地址，请修改 manifest.json 的 host_permissions 并重新加载扩展。'
+      `尚未授权 ${pattern}：点击「保存并连接」时浏览器会请求该来源的访问权限（仅申请当前地址，可随时在扩展管理页撤销）。`
   }
 }
 
@@ -215,7 +281,7 @@ function renderStatus() {
   els.syncStateBadge.dataset.state = key
   els.syncStateBadge.textContent = STATE_LABELS[key] || key
 
-  updateConfigHints()
+  void updateConfigHints()
 
   // Needs-initialization panel
   const needsInit = Boolean(config.hasToken && (status.needsInit || status.state === 'needs_init'))
@@ -266,8 +332,8 @@ function renderStatus() {
   addFact(
     '服务地址',
     config.baseUrl
-      ? `${config.baseUrl}（host 权限：${
-          !config.hasToken ? '未配置' : permissionGranted ? '已授权' : '未授权，需修改 manifest 并重载扩展'
+      ? `${config.baseUrl}（站点权限：${
+          !config.hasToken ? '未配置' : permissionGranted ? '已授权' : '未授权，请在设置页重新保存并允许访问'
         }）`
       : '—',
   )
@@ -367,7 +433,7 @@ function describeResult(snapshot) {
     case 'offline':
       return { text: '配置已保存，但暂时无法连接 DataRoost 服务；本地编辑不受影响并进入待同步队列，将在下一次定时/手动同步时重试。', tone: 'warning' }
     case 'permission_denied':
-      return { text: `配置已保存，但缺少访问权限：${status.lastError?.message || '请检查 host_permissions'}`, tone: 'error' }
+      return { text: `配置已保存，但缺少站点访问权限：${status.lastError?.message || '请在设置页重新保存服务地址并允许浏览器访问'}`, tone: 'error' }
     case 'synced_with_errors':
       return { text: `已连接，但有 ${Number(status.failedCount) || 0} 条记录同步失败，请查看下方说明。${conflictNote}`, tone: 'warning' }
     case 'error':
@@ -399,18 +465,49 @@ async function saveConfig(event) {
     els.token.focus()
     return
   }
+  const baseUrl = els.baseUrl.value.trim()
+  const pattern = permissionPatternFor(baseUrl)
+  if (!pattern) {
+    setMessage(els.configMessage, '服务地址必须以 http:// 或 https:// 开头且为合法地址', 'error')
+    els.baseUrl.focus()
+    return
+  }
+  const previousBaseUrl = snapshot?.config?.baseUrl || ''
+  const previousPattern = permissionPatternFor(previousBaseUrl)
+  const manifestHosts = chrome.runtime.getManifest().host_permissions || []
+  // Default host_permissions are already granted; only other origins need a runtime prompt.
+  const requiredCovered = hostPermissionCovers(manifestHosts, baseUrl)
+  // Start the optional host permission request synchronously while the submit user gesture is active.
+  const permissionPromise = requiredCovered ? Promise.resolve(true) : requestHostPermission(pattern)
   const config = {
-    baseUrl: els.baseUrl.value.trim(),
+    baseUrl,
     token,
     collection: els.collection.value.trim(),
     intervalMinutes: Number(intervalDropdown.getValue()),
   }
   await withButtonBusy(els.saveBtn, async () => {
+    setMessage(els.configMessage, '正在请求站点访问权限…', '')
+    const granted = await permissionPromise
+    if (!granted) {
+      setMessage(
+        els.configMessage,
+        `未获得访问 ${pattern} 的站点权限，配置未保存。请重新点击「保存并连接」并在浏览器弹窗中允许访问。`,
+        'error',
+      )
+      return
+    }
     setMessage(els.configMessage, '正在保存并尝试连接…', '')
     const res = await send({ type: MESSAGE.DATAROOST_SAVE_CONFIG, config })
     applySnapshot(res, { populateForm: true })
     const result = describeResult(res)
     setMessage(els.configMessage, result.text, result.tone)
+    if (
+      previousPattern &&
+      previousPattern !== pattern &&
+      !hostPermissionCovers(manifestHosts, previousBaseUrl)
+    ) {
+      void removeHostPermission(previousPattern)
+    }
   })
 }
 
@@ -552,7 +649,7 @@ function loadShortcut() {
 
 els.baseUrl.addEventListener('input', () => {
   state.formDirty = true
-  updateConfigHints()
+  void updateConfigHints()
 })
 els.collection.addEventListener('input', () => {
   state.formDirty = true
@@ -592,6 +689,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     void refreshState({ populateForm: !state.formDirty })
   }
 })
+
+function onHostPermissionsChanged() {
+  void updateConfigHints()
+  void refreshState({ populateForm: !state.formDirty })
+}
+if (typeof chrome.permissions?.onAdded?.addListener === 'function') {
+  chrome.permissions.onAdded.addListener(onHostPermissionsChanged)
+}
+if (typeof chrome.permissions?.onRemoved?.addListener === 'function') {
+  chrome.permissions.onRemoved.addListener(onHostPermissionsChanged)
+}
 
 async function boot() {
   els.versionBadge.textContent = `v${chrome.runtime.getManifest().version}`

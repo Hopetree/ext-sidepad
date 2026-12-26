@@ -36,8 +36,8 @@
               <label class="field-label" for="base-url">服务地址</label>
               <input id="base-url" class="text-input" type="url" placeholder="http://127.0.0.1:8654" spellcheck="false" />
               <p class="field-hint">
-                默认 <code>http://127.0.0.1:8654</code>。当前扩展仅申请了 <code>http://127.0.0.1:8654/*</code> 的
-                host 权限；其它地址需要在 <code>manifest.json</code> 的 <code>host_permissions</code> 中添加对应来源并重新加载扩展。
+                默认 <code>http://127.0.0.1:8654</code> 已预授权，保存即可连接；也可填写任意 <code>http://</code> 或 <code>https://</code> 地址（域名、IP、端口、反向代理均可）。
+                保存其它地址时浏览器会请求该来源的访问权限，请在弹窗中允许；切换地址后旧的可选来源权限会被移除。
               </p>
               <p id="host-permission-note" class="inline-note" hidden></p>
             </div>

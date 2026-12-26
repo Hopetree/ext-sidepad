@@ -22,7 +22,6 @@ import {
   adapterNameFor,
   defaultConfig,
   effectiveIntervalMinutes,
-  hostPermissionCovers,
   isConfigured,
   minIntervalMinutesForUserAgent,
   normalizeConfig,
@@ -73,7 +72,7 @@ const ERROR_HINTS = {
     '无法连接 DataRoost 服务：请确认服务已启动、地址正确且网络可用；本地编辑不受影响并进入待同步队列，将在下一次定时或手动同步时重试。',
   timeout: '连接 DataRoost 服务超时：本地编辑不受影响，将在下一次定时或手动同步时重试。',
   host_permission_missing:
-    '缺少该服务地址的 host_permissions：请在 manifest.json 的 host_permissions 添加对应来源并重新加载扩展。',
+    '缺少该服务地址的站点访问权限：请在设置页重新保存服务地址并在浏览器弹窗中允许访问，或检查扩展管理页的站点访问权限。',
   payload_too_large: '单条记录超过服务端 512 KiB 限制：请精简内容后重试。',
   invalid_payload: '记录不是合法的 JSON 载荷：请检查内容后重试。',
   config_missing: '尚未配置 DataRoost：请在设置页填写 Token、集合名并保存。',
@@ -204,16 +203,33 @@ function publicConfig(config) {
   }
 }
 
+// Runtime optional host permission for an explicit origin pattern, e.g. https://host:port/*
+function hasHostPermission(pattern) {
+  return new Promise((resolve) => {
+    if (!pattern || typeof chrome.permissions?.contains !== 'function') {
+      resolve(false)
+      return
+    }
+    try {
+      chrome.permissions.contains({ origins: [pattern] }, (granted) => {
+        const error = chrome.runtime.lastError
+        resolve(!error && Boolean(granted))
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
 async function getSdkHandle(config) {
   if (!isConfigured(config)) {
     throw codeError('config_missing', '尚未配置客户端 Token，请在设置页保存 DataRoost 配置')
   }
-  const manifest = chrome.runtime.getManifest()
-  if (!hostPermissionCovers(manifest.host_permissions || [], config.baseUrl)) {
-    const pattern = originPatternFor(config.baseUrl) || config.baseUrl
+  const pattern = originPatternFor(config.baseUrl)
+  if (!pattern || !(await hasHostPermission(pattern))) {
     throw codeError(
       'host_permission_missing',
-      `缺少对 ${pattern} 的访问权限：请把该来源加入 manifest.json 的 host_permissions 并重新加载扩展`,
+      `缺少对 ${pattern || config.baseUrl} 的访问权限：请在设置页重新保存服务地址并在浏览器弹窗中允许访问，或检查扩展管理页的站点访问权限`,
     )
   }
   const fingerprint = configFingerprint(config)
@@ -892,7 +908,7 @@ async function getStateSnapshotInternal() {
   } catch {
     alarm = null
   }
-  const manifest = chrome.runtime.getManifest()
+  const pattern = originPatternFor(config.baseUrl)
   return {
     config: publicConfig(config),
     status,
@@ -901,10 +917,10 @@ async function getStateSnapshotInternal() {
     effectiveIntervalMinutes: effectiveIntervalMinutes(config.intervalMinutes, navigator.userAgent),
     runtimeMinIntervalMinutes: minIntervalMinutesForUserAgent(navigator.userAgent),
     hostPermission: {
-      pattern: originPatternFor(config.baseUrl),
-      granted: hostPermissionCovers(manifest.host_permissions || [], config.baseUrl),
+      pattern,
+      granted: Boolean(pattern) && (await hasHostPermission(pattern)),
     },
-    manifestHostPermissions: manifest.host_permissions || [],
+    optionalHostPermissions: chrome.runtime.getManifest().optional_host_permissions || [],
   }
 }
 

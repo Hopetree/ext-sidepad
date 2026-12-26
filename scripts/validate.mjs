@@ -68,7 +68,11 @@ if (manifest) {
   )
   ok(
     JSON.stringify(manifest.host_permissions) === JSON.stringify(['http://127.0.0.1:8654/*']),
-    'host_permissions must contain only http://127.0.0.1:8654/*',
+    'host_permissions must keep only the default DataRoost address http://127.0.0.1:8654/*',
+  )
+  ok(
+    JSON.stringify(manifest.optional_host_permissions) === JSON.stringify(['http://*/*', 'https://*/*']),
+    'optional_host_permissions must allow arbitrary http/https DataRoost origins',
   )
   ok(!manifest.optional_permissions || manifest.optional_permissions.length === 0, 'no optional_permissions expected')
   ok(!manifest.externally_connectable, 'externally_connectable must not be declared')
@@ -220,6 +224,12 @@ if (exists('background.js')) {
   ok(!background.includes("'将所选文本存入 ext-sidepad'"), 'context menu title must use SidePad')
   ok(!background.includes('scheduleDebouncedSync'), 'background.js must not trigger network sync on data changes (Plan A)')
   ok(background.includes('markLocalChangesPending()'), 'background.js must mark local edits as pending for the UI status')
+  ok(background.includes('chrome.permissions') && background.includes('hasHostPermission'), 'background.js must check runtime optional host permission for any configured address')
+}
+if (exists('js/options.js')) {
+  const optionsJs = read('js/options.js')
+  ok(optionsJs.includes('requestHostPermission') && optionsJs.includes('chrome.permissions'), 'options.js must request runtime host permission for arbitrary addresses')
+  ok(optionsJs.includes('removeHostPermission'), 'options.js must release the previous origin permission after switching addresses')
 }
 if (exists('lib/constants.js')) {
   ok(!read('lib/constants.js').includes('DEBOUNCE_MS'), 'lib/constants.js must not define a network sync debounce constant')
