@@ -159,7 +159,7 @@ npm run package   # 生成 dist/ext-sidepad-<manifest version>.zip
 
 按功能规模选择**原生实现、零运行时依赖**：没有框架、打包器或运行时 npm 依赖，仓库根目录直接是可加载扩展，便于审计与离线加载。
 
-- 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`。
+- 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`；所有下拉选择统一使用共享的可访问自定义组件 `js/dropdown.js`（支持鼠标、键盘方向键/Enter/Escape/首字匹配与 ARIA 状态），图标使用内联 SVG，浅色/深色样式一致。
 - 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
 - 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、host 权限判断、适配器命名）、`lib/constants.js`。
 - 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
@@ -179,7 +179,8 @@ ext-sidepad/
 │   ├── options.js             # 设置页逻辑
 │   ├── markdown.js            # Markdown 预览渲染与代码块增强
 │   ├── code-format.js         # JSON/YAML/XML/TOML 校验格式化与高亮
-│   └── clipboard.js           # 剪贴板复制与按钮反馈
+│   ├── dropdown.js            # 共享自定义下拉控件（替代原生 select）
+│   └── clipboard.js           # 剪贴板复制
 ├── lib/                       # 纯逻辑模块（可在 Node 中测试）
 │   ├── constants.js
 │   ├── config.js

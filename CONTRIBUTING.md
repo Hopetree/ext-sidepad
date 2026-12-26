@@ -31,6 +31,7 @@ npm run package    # 生成 dist/ext-sidepad-<manifest version>.zip 并验证 zi
 - 权限保持最小集合（`storage`、`alarms`、`contextMenus`、`sidePanel` 与 `http://127.0.0.1:8654/*`）；新增权限需在 PR 中说明必要性并更新 README。
 - Token 不得写入日志、状态摘要、导出备份或页面回显；仅保存在 `chrome.storage.local` 的配置键中。
 - 用户可见文案使用简体中文；用户数据一律用 `textContent`/安全 DOM API 渲染，Markdown 预览必须经过 DOMPurify。
+- 下拉控件统一使用 `js/dropdown.js` 的自定义组件，不使用原生 `<select>`（`npm run validate` 会检查）；图标使用内联 SVG，保持浅色/深色主题与禁用态样式一致。
 
 ## 拉取请求检查清单
 
