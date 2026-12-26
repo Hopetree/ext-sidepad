@@ -35,10 +35,12 @@ import {
   defaultTitleFromText,
   exportBackup,
   mergeImportedRecords,
+  migrateLegacyResourceId,
   normalizeLibrary,
   normalizeStoredRecord,
   nowIso,
   parseBackup,
+  resourceTypeFromId,
   restoreRecord,
   softDeleteRecord,
   updateRecord,
@@ -311,8 +313,16 @@ async function applySdkRecordsToLibrary(handle, { replace = false } = {}) {
   for (const sdkRecord of sdkRecords) {
     if (!sdkRecord || typeof sdkRecord.id !== 'string') continue
     if (sdkRecord.deleted) {
-      // SDK tombstone: permanently deleted record.
+      // SDK tombstone: permanently deleted record. Legacy unprefixed IDs migrate to prefixed keys.
       delete next[sdkRecord.id]
+      if (!resourceTypeFromId(sdkRecord.id)) {
+        try {
+          delete next[migrateLegacyResourceId(sdkRecord.id, DOCUMENT_KIND)]
+          delete next[migrateLegacyResourceId(sdkRecord.id, CATEGORY_KIND)]
+        } catch {
+          // Ignore malformed legacy tombstone IDs.
+        }
+      }
       continue
     }
     const payload = sdkRecord.payload
@@ -324,7 +334,7 @@ async function applySdkRecordsToLibrary(handle, { replace = false } = {}) {
       } else if (payload.conflictOf === undefined) {
         delete input.conflictOf
       }
-      const normalized = normalizeStoredRecord(input)
+      const normalized = normalizeStoredRecord(input, { migrateLegacy: true })
       if (
         normalized.kind === CATEGORY_KIND &&
         sdkRecord.id !== payload.id &&
@@ -614,12 +624,15 @@ function normalizeCategoryId(library, value) {
 async function createDocumentInternal(input) {
   const raw = input && typeof input === 'object' ? input : {}
   const library = await readLibrary()
-  const record = createDocument({
-    title: raw.title ?? '',
-    body: raw.body ?? '',
-    categoryId: normalizeCategoryId(library, raw.categoryId),
-    pinned: Boolean(raw.pinned),
-  })
+  const record = createDocument(
+    {
+      title: raw.title ?? '',
+      body: raw.body ?? '',
+      categoryId: normalizeCategoryId(library, raw.categoryId),
+      pinned: Boolean(raw.pinned),
+    },
+    { existing: library.records },
+  )
   library.records[record.id] = record
   await writeLibrary(library)
   await mirrorRecordToSdk(record)
@@ -752,7 +765,7 @@ async function createCategoryInternal(input) {
       item.name.toLowerCase() === name.toLowerCase(),
   )
   if (duplicate) throw codeError('duplicate_category', `已存在同名分类「${name}」`)
-  const record = createCategory({ name })
+  const record = createCategory({ name }, { existing: library.records })
   library.records[record.id] = record
   await writeLibrary(library)
   await mirrorRecordToSdk(record)
@@ -1020,12 +1033,15 @@ async function handleContextSave(info, tab) {
   try {
     await enqueue(async () => {
       const library = await readLibrary()
-      const record = createDocument({
-        title: defaultTitleFromText(text, '文档'),
-        body: text,
-        categoryId: null,
-        pinned: false,
-      })
+      const record = createDocument(
+        {
+          title: defaultTitleFromText(text, '文档'),
+          body: text,
+          categoryId: null,
+          pinned: false,
+        },
+        { existing: library.records },
+      )
       library.records[record.id] = record
       await writeLibrary(library)
       await mirrorRecordToSdk(record)

@@ -234,6 +234,35 @@ if (exists('js/options.js')) {
 if (exists('lib/constants.js')) {
   ok(!read('lib/constants.js').includes('DEBOUNCE_MS'), 'lib/constants.js must not define a network sync debounce constant')
 }
+if (exists('lib/records.js')) {
+  const records = read('lib/records.js')
+  ok(records.includes('RESOURCE_ID_PREFIXES'), 'lib/records.js must define RESOURCE_ID_PREFIXES for doc collection resource IDs')
+  ok(
+    records.includes('[DOCUMENT_KIND]: DOCUMENT_KIND') && records.includes('[CATEGORY_KIND]: CATEGORY_KIND'),
+    'resource ID prefixes must match the business kinds document/category',
+  )
+  ok(
+    records.includes('resourceTypeFromId') && records.includes("id.indexOf('-')"),
+    'resourceTypeFromId must infer the type only from the part before the first "-"',
+  )
+  ok(records.includes('createResourceId') && records.includes('randomUUID'), 'new resource IDs must use timestamp + random suffix')
+  ok(!/\bcreateId\b/.test(records), 'lib/records.js must not keep the unprefixed createId helper')
+}
+if (exists('background.js')) {
+  const background = read('background.js')
+  ok(
+    (background.match(/existing: library\.records/g) || []).length >= 3,
+    'background.js must pass existing record IDs when creating documents/categories',
+  )
+  ok(background.includes('migrateLegacy: true'), 'background.js must migrate legacy unprefixed IDs when applying SDK records')
+}
+if (exists('tests/records.test.js')) {
+  const recordsTest = read('tests/records.test.js')
+  ok(
+    recordsTest.includes('RESOURCE_ID_PREFIXES') && recordsTest.includes('resourceTypeFromId') && recordsTest.includes('LEGACY_UUID'),
+    'tests/records.test.js must cover resource ID prefixes, type inference and legacy UUID rejection/migration',
+  )
+}
 
 // HTML: no inline scripts, no remote assets, all local references exist.
 for (const rel of ['sidepanel.html', 'options.html']) {
@@ -314,8 +343,15 @@ for (const rel of [
 }
 
 if (exists('README.md')) {
-  const firstLine = read('README.md').split(/\r?\n/, 1)[0]
+  const readme = read('README.md')
+  const firstLine = readme.split(/\r?\n/, 1)[0]
   ok(firstLine.replace(/\s+$/, '') === '# ext-sidepad', `README.md title must be "# ext-sidepad" (got ${JSON.stringify(firstLine)})`)
+  ok(readme.includes('资源 ID 前缀约定'), 'README.md must document the resource ID prefix convention')
+  ok(
+    /\|\s*文档（`document`）\s*\|\s*`document`\s*\|/.test(readme) &&
+      /\|\s*分类（`category`）\s*\|\s*`category`\s*\|/.test(readme),
+    'README.md must contain the kind -> prefix table for document/category',
+  )
 }
 
 if (exists('package.json')) {

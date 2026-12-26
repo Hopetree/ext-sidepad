@@ -4,18 +4,24 @@ import assert from 'node:assert/strict'
 import {
   BackupError,
   RecordError,
+  RESOURCE_ID_PREFIXES,
   createCategory,
   createDocument,
-  createId,
+  createResourceId,
   defaultTitleFromText,
   emptyLibrary,
   exportBackup,
   formatLocalDateTime,
+  isResourceIdForType,
   isValidRecordId,
   mergeImportedRecords,
+  migrateLegacyResourceId,
   normalizeLibrary,
+  normalizeLibraryWithMeta,
   normalizeStoredRecord,
   parseBackup,
+  resourcePrefixForType,
+  resourceTypeFromId,
   restoreRecord,
   softDeleteRecord,
   updateRecord,
@@ -24,31 +30,91 @@ import {
 const T0 = new Date('2026-01-02T03:04:05.000Z')
 const T1 = new Date('2026-01-02T04:05:06.000Z')
 const T2 = new Date('2026-01-03T00:00:00.000Z')
+const LEGACY_UUID = '550e8400-e29b-41d4-a716-446655440000'
 
 function doc(overrides = {}, now = T0) {
   return createDocument(
-    { id: 'doc-1', title: '标题', body: '正文', ...overrides },
+    { id: 'document-1', title: '标题', body: '正文', ...overrides },
     { now },
   )
 }
 
 function category(overrides = {}, now = T0) {
-  return createCategory({ id: 'cat-1', name: '工作', ...overrides }, { now })
+  return createCategory({ id: 'category-1', name: '工作', ...overrides }, { now })
 }
 
-test('createId uses injected randomUUID', () => {
-  assert.equal(createId(() => 'fixed-id'), 'fixed-id')
-  assert.match(createId(), /^[0-9a-f-]{36}$/)
+test('resource ID convention maps each kind to a distinct lowercase prefix', () => {
+  assert.deepEqual(RESOURCE_ID_PREFIXES, { document: 'document', category: 'category' })
+  assert.equal(resourcePrefixForType('document'), 'document')
+  assert.equal(resourcePrefixForType('category'), 'category')
+  assert.equal(resourcePrefixForType('other'), '')
+  // Type inference parses ONLY the part before the first "-".
+  assert.equal(resourceTypeFromId('document-abc-def'), 'document')
+  assert.equal(resourceTypeFromId('category-abc-def'), 'category')
+  assert.equal(resourceTypeFromId('document-abc~conflict~x-y'), 'document')
+  assert.equal(resourceTypeFromId('conflict-abc'), '')
+  assert.equal(resourceTypeFromId('document'), '')
+  assert.equal(resourceTypeFromId('-abc'), '')
+  assert.equal(resourceTypeFromId('Document-abc'), '')
+  assert.equal(resourceTypeFromId(null), '')
+  assert.equal(isResourceIdForType('document-abc', 'document'), true)
+  assert.equal(isResourceIdForType('document-abc', 'category'), false)
+  assert.equal(isResourceIdForType('category-1', 'category'), true)
+  assert.equal(isResourceIdForType('category-1', 'document'), false)
+  assert.equal(isResourceIdForType('document-', 'document'), false)
+  assert.equal(isResourceIdForType(LEGACY_UUID, 'document'), false)
+  assert.equal(isResourceIdForType('document-a/b', 'document'), false)
+  assert.equal(isResourceIdForType('document-abc', 'unknown'), false)
+})
+
+test('generated IDs are "<type>-<timestamp><random>" and unique per call', () => {
+  const randomUUID = () => '01234567-89ab-cdef-0123-456789abcdef'
+  const stamp = T0.getTime().toString(16)
+  const document = createDocument({ title: 'a' }, { now: T0, randomUUID })
+  assert.equal(document.id, `document-${stamp}0123456789abcdef0123456789abcdef`)
+  assert.match(document.id, /^document-[0-9a-f]+$/)
+  assert.equal(resourceTypeFromId(document.id), 'document')
+
+  const category = createCategory({ name: '工作' }, { now: T0, randomUUID })
+  assert.equal(category.id, `category-${stamp}0123456789abcdef0123456789abcdef`)
+  assert.match(category.id, /^category-[0-9a-f]+$/)
+  assert.equal(resourceTypeFromId(category.id), 'category')
+
+  let counter = 0
+  const nextUUID = () => `${String((counter += 1)).padStart(8, '0')}-0000-4000-8000-000000000000`
+  const first = createResourceId('document', { now: T0, randomUUID: nextUUID })
+  const second = createResourceId('document', { now: T0, randomUUID: nextUUID })
+  assert.notEqual(first, second)
+  assert.equal(isResourceIdForType(first, 'document'), true)
+  assert.equal(isResourceIdForType(second, 'document'), true)
+})
+
+test('createResourceId respects existing IDs and rejects unknown types', () => {
+  const fixedUUID = () => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const first = createResourceId('document', { now: T0, randomUUID: fixedUUID })
+  const existing = new Set([first])
+  assert.throws(
+    () => createResourceId('document', { now: T0, randomUUID: fixedUUID, existing }),
+    (error) => error instanceof RecordError && error.code === 'invalid_record',
+  )
+  const second = createResourceId('document', {
+    now: T0,
+    randomUUID: () => 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff',
+    existing,
+  })
+  assert.notEqual(second, first)
+  assert.equal(isResourceIdForType(second, 'document'), true)
+  assert.throws(() => createResourceId('unknown'), (error) => error instanceof RecordError && error.code === 'invalid_record')
 })
 
 test('createDocument creates a normalized document record', () => {
-  const record = doc({ title: '  我的标题  ', body: '# 正文', pinned: 1, categoryId: 'cat-1' })
-  assert.equal(record.id, 'doc-1')
+  const record = doc({ title: '  我的标题  ', body: '# 正文', pinned: 1, categoryId: 'category-1' })
+  assert.equal(record.id, 'document-1')
   assert.equal(record.kind, 'document')
   assert.equal(record.title, '我的标题')
   assert.equal(record.body, '# 正文')
   assert.equal(record.pinned, true)
-  assert.equal(record.categoryId, 'cat-1')
+  assert.equal(record.categoryId, 'category-1')
   assert.equal(record.createdAt, T0.toISOString())
   assert.equal(record.updatedAt, T0.toISOString())
   assert.equal(record.deleted, false)
@@ -58,8 +124,29 @@ test('createDocument creates a normalized document record', () => {
 
 test('createDocument validates record id and trims long titles', () => {
   assert.throws(() => doc({ id: 'bad/id' }), (error) => error instanceof RecordError && error.code === 'invalid_record')
+  assert.throws(() => doc({ id: 'document-bad/id' }), (error) => error.code === 'invalid_record')
   const long = doc({ title: 'a'.repeat(300) })
   assert.equal(long.title.length, 200)
+})
+
+test('explicit IDs must carry the matching type prefix; bare UUIDs and wrong types are rejected', () => {
+  for (const id of [LEGACY_UUID, 'doc-1', '1', 'document', 'document-', 'category-abc']) {
+    assert.throws(
+      () => createDocument({ id }),
+      (error) => error instanceof RecordError && error.code === 'invalid_record',
+      `document id should be rejected: ${id}`,
+    )
+  }
+  for (const id of [LEGACY_UUID, 'cat-1', 'category', 'category-', 'document-abc']) {
+    assert.throws(
+      () => createCategory({ id, name: '工作' }),
+      (error) => error instanceof RecordError && error.code === 'invalid_record',
+      `category id should be rejected: ${id}`,
+    )
+  }
+  assert.equal(doc({ id: 'document-abc-def' }).id, 'document-abc-def')
+  assert.equal(category({ id: 'category-abc-def' }).id, 'category-abc-def')
+  assert.equal(doc({ id: 'document-abc~conflict~x-1' }).id, 'document-abc~conflict~x-1')
 })
 
 test('defaultTitleFromText picks the first non-empty line or timestamp', () => {
@@ -86,7 +173,7 @@ test('createCategory cleans names and rejects empty names', () => {
 })
 
 test('isValidRecordId enforces byte length, slash and control characters', () => {
-  assert.equal(isValidRecordId('doc-1'), true)
+  assert.equal(isValidRecordId('document-1'), true)
   assert.equal(isValidRecordId('a'.repeat(200)), true)
   assert.equal(isValidRecordId('a'.repeat(201)), false)
   assert.equal(isValidRecordId('中文'), true) // 6 UTF-8 bytes
@@ -98,9 +185,79 @@ test('isValidRecordId enforces byte length, slash and control characters', () =>
   assert.equal(isValidRecordId(null), false)
 })
 
+test('legacy unprefixed IDs migrate deterministically to prefixed IDs', () => {
+  const migrated = normalizeStoredRecord(
+    {
+      id: LEGACY_UUID,
+      kind: 'document',
+      title: 't',
+      body: 'b',
+      categoryId: 'cat-1',
+      conflictOf: 'orig-1',
+      updatedAt: T1.toISOString(),
+    },
+    { migrateLegacy: true },
+  )
+  assert.equal(migrated.id, `document-${LEGACY_UUID}`)
+  assert.equal(migrated.categoryId, 'category-cat-1')
+  assert.equal(migrated.conflictOf, 'document-orig-1')
+  assert.equal(resourceTypeFromId(migrated.id), 'document')
+  assert.equal(migrateLegacyResourceId(LEGACY_UUID, 'document'), `document-${LEGACY_UUID}`)
+  assert.equal(migrateLegacyResourceId(LEGACY_UUID, 'category'), `category-${LEGACY_UUID}`)
+  assert.equal(migrateLegacyResourceId('document-abc', 'document'), 'document-abc')
+
+  const longId = 'x'.repeat(200)
+  const hashed = migrateLegacyResourceId(longId, 'document')
+  assert.equal(hashed, migrateLegacyResourceId(longId, 'document'))
+  assert.equal(isResourceIdForType(hashed, 'document'), true)
+  assert.ok(hashed.length <= 200)
+  assert.ok(hashed.startsWith('document-h'))
+
+  assert.throws(
+    () => normalizeStoredRecord({ id: LEGACY_UUID, kind: 'document', updatedAt: T1.toISOString() }),
+    (error) => error instanceof RecordError && error.code === 'invalid_record',
+  )
+})
+
+test('normalizeLibrary migrates legacy IDs, category links and conflictOf deterministically', () => {
+  const meta = normalizeLibraryWithMeta({
+    records: {
+      [LEGACY_UUID]: {
+        id: LEGACY_UUID,
+        kind: 'document',
+        title: '旧文档',
+        body: '正文',
+        categoryId: 'cat-1',
+        updatedAt: T1.toISOString(),
+      },
+      'cat-1': { id: 'cat-1', kind: 'category', name: '工作', updatedAt: T1.toISOString() },
+      'old-conflict': {
+        id: 'old-conflict',
+        kind: 'document',
+        title: '冲突',
+        body: '',
+        conflictOf: LEGACY_UUID,
+        updatedAt: T1.toISOString(),
+      },
+    },
+  })
+  const keys = Object.keys(meta.library.records).sort()
+  assert.deepEqual(keys, [`category-cat-1`, `document-${LEGACY_UUID}`, 'document-old-conflict'].sort())
+  assert.equal(meta.migrated, true)
+  assert.equal(meta.oldToNew.get(LEGACY_UUID), `document-${LEGACY_UUID}`)
+  assert.equal(meta.library.records[`document-${LEGACY_UUID}`].categoryId, 'category-cat-1')
+  assert.equal(meta.library.records['document-old-conflict'].conflictOf, `document-${LEGACY_UUID}`)
+  assert.equal(meta.library.records['category-cat-1'].name, '工作')
+
+  // Re-normalizing the migrated library is a no-op (stable/reproducible IDs).
+  const again = normalizeLibraryWithMeta(meta.library)
+  assert.equal(again.migrated, false)
+  assert.deepEqual(again.library, meta.library)
+})
+
 test('normalizeStoredRecord validates and strips unknown fields', () => {
   const raw = {
-    id: 'doc-1',
+    id: 'document-1',
     kind: 'document',
     title: ' 标题 ',
     body: '正文',
@@ -120,15 +277,24 @@ test('normalizeStoredRecord validates and strips unknown fields', () => {
   assert.equal('unknown' in record, false)
 
   assert.throws(() => normalizeStoredRecord({ ...raw, id: 'x/y' }), (error) => error.code === 'invalid_record')
+  assert.throws(() => normalizeStoredRecord({ ...raw, id: 'doc-1' }), (error) => error.code === 'invalid_record')
+  assert.throws(() => normalizeStoredRecord({ ...raw, id: LEGACY_UUID }), (error) => error.code === 'invalid_record')
+  assert.throws(() => normalizeStoredRecord({ ...raw, id: 'category-1' }), (error) => error.code === 'invalid_record')
   assert.throws(() => normalizeStoredRecord({ ...raw, kind: 'other' }), (error) => error.code === 'invalid_record')
   assert.throws(() => normalizeStoredRecord({ ...raw, updatedAt: 'not-a-date' }), (error) => error.code === 'invalid_record')
-  assert.throws(() => normalizeStoredRecord({ id: 'cat', kind: 'category', name: ' ', updatedAt: T1.toISOString() }), (error) => error.code === 'invalid_record')
+  assert.throws(() => normalizeStoredRecord({ id: 'category-1', kind: 'category', name: ' ', updatedAt: T1.toISOString() }), (error) => error.code === 'invalid_record')
 })
 
-test('normalizeStoredRecord preserves conflictOf and drops invalid ones', () => {
-  const base = { id: 'doc-1', kind: 'document', title: 't', body: 'b', updatedAt: T1.toISOString() }
-  assert.equal(normalizeStoredRecord({ ...base, conflictOf: 'orig-1' }).conflictOf, 'orig-1')
+test('normalizeStoredRecord preserves matching conflictOf and drops invalid ones', () => {
+  const base = { id: 'document-1', kind: 'document', title: 't', body: 'b', updatedAt: T1.toISOString() }
+  assert.equal(normalizeStoredRecord({ ...base, conflictOf: 'document-orig' }).conflictOf, 'document-orig')
+  assert.equal('conflictOf' in normalizeStoredRecord({ ...base, conflictOf: 'orig-1' }), false)
+  assert.equal('conflictOf' in normalizeStoredRecord({ ...base, conflictOf: 'category-orig' }), false)
   assert.equal('conflictOf' in normalizeStoredRecord({ ...base, conflictOf: 'bad/id' }), false)
+  assert.equal(
+    normalizeStoredRecord({ ...base, conflictOf: 'orig-1' }, { migrateLegacy: true }).conflictOf,
+    'document-orig-1',
+  )
 })
 
 test('normalizeLibrary returns an empty library and skips corrupted entries', () => {
@@ -136,11 +302,11 @@ test('normalizeLibrary returns an empty library and skips corrupted entries', ()
   assert.deepEqual(normalizeLibrary({ records: null }), emptyLibrary())
   const library = normalizeLibrary({
     records: {
-      good: { id: 'good', kind: 'document', title: 'ok', body: '', updatedAt: T0.toISOString() },
+      good: { id: 'document-good', kind: 'document', title: 'ok', body: '', updatedAt: T0.toISOString() },
       bad: { id: 'bad/id', kind: 'document', updatedAt: T0.toISOString() },
     },
   })
-  assert.deepEqual(Object.keys(library.records), ['good'])
+  assert.deepEqual(Object.keys(library.records), ['document-good'])
 })
 
 test('updateRecord changes fields and bumps updatedAt only on real changes', () => {
@@ -191,8 +357,8 @@ test('softDeleteRecord and restoreRecord are reversible and idempotent', () => {
 
 test('exportBackup and parseBackup round-trip all records including deleted ones', () => {
   const records = {
-    'doc-1': softDeleteRecord(doc(), T1),
-    'cat-1': category(),
+    'document-1': softDeleteRecord(doc(), T1),
+    'category-1': category(),
   }
   const backup = exportBackup(records, { now: T2 })
   assert.equal(backup.app, 'ext-sidepad')
@@ -200,11 +366,33 @@ test('exportBackup and parseBackup round-trip all records including deleted ones
   assert.equal(backup.exportedAt, T2.toISOString())
   assert.equal(backup.records.length, 2)
   assert.ok(backup.records.some((record) => record.deleted === true))
+  assert.ok(backup.records.every((record) => isResourceIdForType(record.id, record.kind)))
 
   const parsed = parseBackup(JSON.stringify(backup))
   assert.equal(parsed.exportedAt, T2.toISOString())
-  assert.deepEqual(parsed.records['doc-1'], backup.records.find((r) => r.id === 'doc-1'))
-  assert.deepEqual(parsed.records['cat-1'], backup.records.find((r) => r.id === 'cat-1'))
+  assert.deepEqual(parsed.records['document-1'], backup.records.find((r) => r.id === 'document-1'))
+  assert.deepEqual(parsed.records['category-1'], backup.records.find((r) => r.id === 'category-1'))
+})
+
+test('exportBackup and parseBackup migrate legacy unprefixed IDs to prefixed IDs', () => {
+  const legacyBackup = exportBackup(
+    {
+      [LEGACY_UUID]: {
+        id: LEGACY_UUID,
+        kind: 'document',
+        title: '旧',
+        body: '',
+        updatedAt: T1.toISOString(),
+      },
+    },
+    { now: T2 },
+  )
+  assert.equal(legacyBackup.records.length, 1)
+  assert.equal(legacyBackup.records[0].id, `document-${LEGACY_UUID}`)
+
+  const parsed = parseBackup(JSON.stringify(legacyBackup))
+  assert.deepEqual(Object.keys(parsed.records), [`document-${LEGACY_UUID}`])
+  assert.equal(parsed.records[`document-${LEGACY_UUID}`].title, '旧')
 })
 
 test('parseBackup rejects malformed, foreign and invalid backups', () => {
@@ -232,31 +420,34 @@ test('parseBackup keeps the last record when ids repeat and ignores extra keys',
     }),
   )
   assert.equal(Object.keys(parsed.records).length, 1)
-  assert.equal(parsed.records['doc-1'].title, '新')
+  assert.equal(parsed.records['document-1'].title, '新')
 })
 
 test('mergeImportedRecords keeps the newer updatedAt and reports changed ids', () => {
   const current = {
-    'doc-1': doc({ title: '本地旧' }, T0),
-    'doc-2': doc({ id: 'doc-2', title: '本地新' }, T2),
-    'cat-1': category(),
+    'document-1': doc({ title: '本地旧' }, T0),
+    'document-2': doc({ id: 'document-2', title: '本地新' }, T2),
+    'category-1': category(),
   }
   const imported = {
-    'doc-1': doc({ title: '导入新' }, T1),
-    'doc-2': doc({ id: 'doc-2', title: '导入旧' }, T1),
-    'doc-3': doc({ id: 'doc-3', title: '导入新增' }, T1),
-    'doc-4': doc({ id: 'doc-4', title: '同时间' }, T0),
+    'document-1': doc({ title: '导入新' }, T1),
+    'document-2': doc({ id: 'document-2', title: '导入旧' }, T1),
+    'document-3': doc({ id: 'document-3', title: '导入新增' }, T1),
+    'document-4': doc({ id: 'document-4', title: '同时间' }, T0),
   }
   const merged = mergeImportedRecords(current, imported)
-  assert.equal(merged.added, 2) // doc-3, doc-4
-  assert.equal(merged.updated, 1) // doc-1
-  assert.equal(merged.skipped, 1) // doc-2 older
-  assert.deepEqual(merged.changedIds.sort(), ['doc-1', 'doc-3', 'doc-4'])
-  assert.equal(merged.records['doc-1'].title, '导入新')
-  assert.equal(merged.records['doc-2'].title, '本地新')
-  assert.equal(merged.records['doc-3'].title, '导入新增')
+  assert.equal(merged.added, 2) // document-3, document-4
+  assert.equal(merged.updated, 1) // document-1
+  assert.equal(merged.skipped, 1) // document-2 older
+  assert.deepEqual(merged.changedIds.sort(), ['document-1', 'document-3', 'document-4'])
+  assert.equal(merged.records['document-1'].title, '导入新')
+  assert.equal(merged.records['document-2'].title, '本地新')
+  assert.equal(merged.records['document-3'].title, '导入新增')
   // Equal timestamps keep the existing record.
-  const tie = mergeImportedRecords({ a: doc({ id: 'a', title: 'existing' }, T0) }, { a: doc({ id: 'a', title: 'incoming' }, T0) })
+  const tie = mergeImportedRecords(
+    { 'document-tie': doc({ id: 'document-tie', title: 'existing' }, T0) },
+    { 'document-tie': doc({ id: 'document-tie', title: 'incoming' }, T0) },
+  )
   assert.equal(tie.skipped, 1)
-  assert.equal(tie.records.a.title, 'existing')
+  assert.equal(tie.records['document-tie'].title, 'existing')
 })
