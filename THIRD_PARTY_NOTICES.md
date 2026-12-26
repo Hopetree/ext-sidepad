@@ -1,6 +1,6 @@
 # Third-party notices
 
-ext-sidepad is distributed under the MIT License (see `LICENSE`). The
+SidePad is distributed under the MIT License (see `LICENSE`). The
 following third-party components are bundled locally and remain under their
 own licenses. Their full license texts are stored in `vendor/`.
 

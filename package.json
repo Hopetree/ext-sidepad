@@ -1,5 +1,5 @@
 {
-  "name": "ext-sidepad",
+  "name": "sidepad",
   "private": true,
   "description": "Manifest V3 side panel notepad with categories and optional DataRoost sync",
   "license": "MIT",

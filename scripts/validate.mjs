@@ -53,7 +53,7 @@ try {
 
 if (manifest) {
   ok(manifest.manifest_version === 3, 'manifest_version must be 3')
-  ok(manifest.name === 'ext-sidepad', `manifest name must be "ext-sidepad" (got ${JSON.stringify(manifest.name)})`)
+  ok(manifest.name === 'SidePad', `manifest name must be "SidePad" (got ${JSON.stringify(manifest.name)})`)
   ok(manifest.short_name === 'SidePad', `manifest short_name must be "SidePad" (got ${JSON.stringify(manifest.short_name)})`)
   ok(/^\d+\.\d+\.\d+$/.test(String(manifest.version || '')), 'manifest version must be semver x.y.z')
   ok(typeof manifest.description === 'string' && manifest.description.includes('SidePad'), 'manifest description must mention the display name SidePad')
@@ -174,7 +174,8 @@ for (const rel of repoFiles) {
   }
 }
 
-// Branding: project identifier stays ext-sidepad; user-facing UI uses SidePad.
+// Branding: plugin name, browser display name and build/package outputs all use SidePad;
+// ext-sidepad remains only as a legacy data-compatibility identifier (backup app id, keys, logs).
 if (exists('sidepanel.html')) {
   const html = read('sidepanel.html')
   ok(/<title>SidePad<\/title>/.test(html), 'sidepanel.html title must be SidePad')
@@ -304,17 +305,17 @@ for (const rel of [
 
 if (exists('README.md')) {
   const firstLine = read('README.md').split(/\r?\n/, 1)[0]
-  ok(firstLine.replace(/\s+$/, '') === '# ext-sidepad', `README.md title must be "# ext-sidepad" (got ${JSON.stringify(firstLine)})`)
+  ok(firstLine.replace(/\s+$/, '') === '# SidePad', `README.md title must be "# SidePad" (got ${JSON.stringify(firstLine)})`)
 }
 
 if (exists('package.json')) {
   try {
     const pkg = JSON.parse(read('package.json'))
-    ok(pkg.name === 'ext-sidepad', 'package.json name must be ext-sidepad')
+    ok(pkg.name === 'sidepad', 'package.json name must be sidepad')
     ok(pkg.license === 'MIT', 'package.json license must be MIT')
     ok(!('dependencies' in pkg) || Object.keys(pkg.dependencies || {}).length === 0, 'runtime dependencies must stay vendored (no npm dependencies)')
     ok(!('version' in pkg), 'package.json must not duplicate the version (manifest.json is the single source)')
-    ok(pkg.scripts?.build === 'node scripts/build.mjs', 'package.json must define the build script (dist/ext-sidepad)')
+    ok(pkg.scripts?.build === 'node scripts/build.mjs', 'package.json must define the build script (dist/SidePad)')
     ok(pkg.scripts?.package === 'node scripts/package.mjs', 'package.json must define the package script')
   } catch (error) {
     fail(`package.json is not valid JSON: ${error.message}`)
@@ -326,11 +327,17 @@ ok(exists('scripts/package.mjs'), 'missing package script scripts/package.mjs')
 for (const rel of ['scripts/build.mjs', 'scripts/package.mjs']) {
   if (!exists(rel)) continue
   const text = read(rel)
-  ok(text.includes("ext-sidepad"), `${rel} must reference the project name ext-sidepad`)
+  ok(text.includes('SidePad'), `${rel} must reference the plugin name SidePad`)
 }
 if (exists('scripts/build.mjs')) {
   const buildScript = read('scripts/build.mjs')
-  ok(buildScript.includes("BUILD_DIR_NAME = 'ext-sidepad'"), 'build script must output dist/ext-sidepad (project name, no version)')
+  ok(buildScript.includes("export const BUILD_DIR_NAME = 'SidePad'"), 'build script must output dist/SidePad (plugin name, no version)')
+  ok(!/export const BUILD_DIR_NAME = 'ext-sidepad'/.test(buildScript), 'build script must not use the directory name as build directory')
+}
+if (exists('scripts/package.mjs')) {
+  const packageScript = read('scripts/package.mjs')
+  ok(packageScript.includes('SidePad-${version}.zip'), 'package script must name release archives SidePad-<version>.zip')
+  ok(!packageScript.includes('ext-sidepad-${version}.zip'), 'package script must not name releases after the directory')
 }
 
 if (exists('.github/workflows/ci.yml')) {
@@ -340,6 +347,8 @@ if (exists('.github/workflows/ci.yml')) {
   ok(/upload-artifact/.test(ci), 'workflow must upload the packaged extension artifact')
   ok(/gh release create/.test(ci), 'workflow must create a GitHub Release with the package attached')
   ok(/manifest\.json/.test(ci), 'workflow must read the version from manifest.json')
+  ok(ci.includes('SidePad-extension') && ci.includes('dist/SidePad-'), 'workflow artifact must use SidePad package naming')
+  ok(ci.includes('SidePad-${VERSION}.zip') && ci.includes('SidePad v${VERSION}'), 'workflow release asset/title must use SidePad naming')
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build dist/ext-sidepad, then zip it into dist/ext-sidepad-<manifest version>.zip.
+// Build dist/SidePad, then zip it into dist/SidePad-<manifest version>.zip.
 // The archive contains only runtime files with manifest.json at the archive root.
 
 import crypto from 'node:crypto'
@@ -17,7 +17,7 @@ function die(message) {
 try {
   const built = buildUnpacked({ quiet: true })
   const version = built.version
-  const zipName = `ext-sidepad-${version}.zip`
+  const zipName = `SidePad-${version}.zip`
   const zipPath = path.join(built.distDir, zipName)
 
   const zip = spawnSync('zip', ['-r', '-X', '-q', zipPath, ...RUNTIME_ENTRIES], {
@@ -49,7 +49,7 @@ try {
   }
 
   // Extract the archive and verify it is directly loadable as an unpacked extension.
-  const extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-sidepad-verify-'))
+  const extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'sidepad-verify-'))
   const unzip = spawnSync('unzip', ['-q', zipPath, '-d', extracted], { encoding: 'utf8' })
   if (unzip.status !== 0) die(`unzip verification failed: ${unzip.stderr || unzip.stdout}`)
   const extractedManifest = JSON.parse(fs.readFileSync(path.join(extracted, 'manifest.json'), 'utf8'))
@@ -63,7 +63,7 @@ try {
 
   const bytes = fs.readFileSync(zipPath)
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex')
-  console.log(`package: OK -> dist/ext-sidepad/ + dist/${zipName}`)
+  console.log(`package: OK -> dist/SidePad/ + dist/${zipName}`)
   console.log(`  manifest: ${built.manifest.name} v${version} (manifest.json at directory/archive root)`)
   console.log(`  build files: ${built.files}, zip entries: ${entries.length}, zip size: ${bytes.length} bytes`)
   console.log(`  sha256: ${sha256}`)

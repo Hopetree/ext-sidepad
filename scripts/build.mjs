@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the unpacked extension into dist/ext-sidepad (project name, no version).
+// Build the unpacked extension into dist/SidePad (plugin name, no version).
 // Only runtime files are copied; manifest.json stays at the directory root.
 
 import fs from 'node:fs'
@@ -7,7 +7,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const BUILD_DIR_NAME = 'ext-sidepad'
+export const BUILD_DIR_NAME = 'SidePad'
+const LEGACY_BUILD_DIR_NAME = 'ext-sidepad'
 
 // Runtime allowlist: keep the build directory and release zip minimal.
 export const RUNTIME_ENTRIES = [
@@ -75,14 +76,15 @@ export function readManifest(root = ROOT) {
   if (!/^\d+\.\d+\.\d+$/.test(String(manifest.version || ''))) {
     throw new Error('manifest.json version must be semver x.y.z')
   }
-  if (manifest.name !== 'ext-sidepad') throw new Error(`unexpected manifest name: ${manifest.name}`)
+  if (manifest.name !== 'SidePad') throw new Error(`unexpected manifest name: ${manifest.name}`)
   return manifest
 }
 
 /**
- * Rebuild dist/ext-sidepad from the runtime allowlist.
- * Stale versioned release archives in dist/ are removed so only the freshly
- * built directory (and, after `npm run package`, the current zip) remain.
+ * Rebuild dist/SidePad from the runtime allowlist.
+ * Stale versioned release archives (and legacy ext-sidepad build artifacts) in
+ * dist/ are removed so only the freshly built directory (and, after
+ * `npm run package`, the current zip) remain.
  */
 export function buildUnpacked({ quiet = false } = {}) {
   const manifest = readManifest()
@@ -92,10 +94,12 @@ export function buildUnpacked({ quiet = false } = {}) {
 
   // Remove release archives from older versions (every change bumps the version).
   for (const name of fs.readdirSync(distDir)) {
-    if (/^ext-sidepad-.*\.zip(\.sha256)?$/.test(name)) {
+    if (/^(?:ext-sidepad|SidePad)-.*\.zip(\.sha256)?$/.test(name)) {
       fs.rmSync(path.join(distDir, name), { force: true })
     }
   }
+  // Remove the legacy build directory from the old directory-name-based convention.
+  fs.rmSync(path.join(distDir, LEGACY_BUILD_DIR_NAME), { recursive: true, force: true })
 
   fs.rmSync(outDir, { recursive: true, force: true })
   fs.mkdirSync(outDir, { recursive: true })

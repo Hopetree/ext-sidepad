@@ -36,8 +36,8 @@ jobs:
       - name: Upload extension package
         uses: actions/upload-artifact@v4
         with:
-          name: ext-sidepad-extension
-          path: dist/ext-sidepad-*.zip
+          name: SidePad-extension
+          path: dist/SidePad-*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -77,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')).version)")
-          gh release create "${GITHUB_REF_NAME}" "dist/ext-sidepad-${VERSION}.zip" \
+          gh release create "${GITHUB_REF_NAME}" "dist/SidePad-${VERSION}.zip" \
             --verify-tag \
-            --title "ext-sidepad v${VERSION}" \
+            --title "SidePad v${VERSION}" \
             --generate-notes
