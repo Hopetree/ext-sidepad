@@ -46,7 +46,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 ### 文档与分类
 
 - 点击「＋ 新建」创建空白文档并直接进入编辑；返回列表后可看到标题、摘要、分类标签、置顶标记与更新时间。
-- 编辑区为纯文本等宽字体，内容与标题输入后约 450 ms 自动保存；离开编辑器/切换页面时会立即落盘。
+- 编辑区为纯文本等宽字体；标题与正文采用 **2 秒防抖自动保存**——停止输入满 2 秒才写入本地，编辑过程中不会频繁保存，输入框失焦也不会提前保存。切换预览、返回列表、删除、分类/置顶操作、隐藏或关闭页面时会先保存待保存内容，避免丢失修改。
 - 分类栏包含「全部」「未分类」、各分类及「管理分类」入口；在某个分类筛选下新建文档会自动归入该分类。
 - 回收站中可恢复文档或彻底删除（彻底删除会同步删除 DataRoost 中的对应记录，无法恢复）。
 
@@ -123,7 +123,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 
 以下操作只更新本地资料库 `sidepad:library`，并把变动写入 SDK 本地状态/outbox（`dataroost:sidepad-<hash>-<collection>:state`；若当前 Service Worker 尚未创建 SDK client，则留待下次同步的本地补推步骤处理），同时把状态摘要标记为 `localChangesPending: true`（侧边栏状态胶囊与设置页显示「待同步」）：
 
-- 编辑器自动保存（标题、正文、分类、置顶；自动保存仅在输入停止约 450ms 后写本地，与是否联网无关）
+- 编辑器自动保存（标题、正文、分类、置顶；标题/正文仅在停止输入满 2 秒后写本地——2 秒防抖、无失焦提前保存，与是否联网无关）
 - 新建/删除/恢复文档、彻底删除、清空回收站
 - 新建/重命名/删除分类
 - 导入 JSON 备份、右键「将所选文本存入 SidePad」
@@ -277,13 +277,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.5.0` ↔ `1.5.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.6.0` ↔ `1.6.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.5.0 && git push origin v1.5.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.5.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.6.0 && git push origin v1.6.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.6.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
