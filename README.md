@@ -1,7 +1,9 @@
 # ext-sidepad
 
-常驻浏览器侧边栏的 Markdown 文本资料库（Manifest V3）。把需要对照的网页内容、临时文本和常用片段统一写成文本文档，支持自动保存、自定义分类、预览渲染、代码块校验/格式化/高亮、中文搜索与 JSON 备份；默认完全本地，可选接入 DataRoost 服务做本地优先的双向同步。
+**SidePad** 是常驻浏览器侧边栏的文档编辑工具（Manifest V3）：把需要对照的网页内容、临时文本和常用片段统一写成 Markdown 文本文档，支持自动保存、自定义分类、预览渲染、代码块校验/格式化/高亮、中文搜索与 JSON 备份；默认完全本地，可选接入 DataRoost 服务做本地优先的双向同步。
 
+> **名称约定**：项目与插件标识为 `ext-sidepad`（目录名、`manifest.json` 的 `name`、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip`、备份标识与存储键）；用户界面与浏览器展示名称为 **SidePad**（侧边栏文档编辑工具），体现在 `short_name`、操作标题、命令说明、右键菜单、侧边栏标题/品牌与设置页文案。
+>
 > 默认不发起任何网络请求；只有你在设置页主动配置 DataRoost 后，扩展才会访问你填写的服务地址。
 
 ## 功能
@@ -15,7 +17,7 @@
   - 其它语言（`shell` / `sql` / `ini` 等）：等宽 + 基础高亮 + 复制按钮。
   - 未标注语言：原样等宽显示 + 复制按钮。
   - 格式化只影响预览与复制结果，不改动 Markdown 源文本。
-- **网页右键保存**：选中网页文本 → 右键 →「将所选文本存入 ext-sidepad」，自动生成新文档（标题取选中文本首行，否则取时间，可在编辑器中修改）。
+- **网页右键保存**：选中网页文本 → 右键 →「将所选文本存入 SidePad」，自动生成新文档（标题取选中文本首行，否则取时间，可在编辑器中修改）。
 - **本地优先与软删除**：数据保存在 `chrome.storage.local`；每条记录有稳定唯一 `id`、`createdAt`、`updatedAt`、`deleted`（及 `deletedAt`）。删除文档先进入回收站，可恢复或彻底删除。
 - **JSON 备份**：设置页可导出/导入 JSON 备份（包含文档、分类及回收站记录，不包含 DataRoost 配置与 Token）。导入按 ID 合并，同 ID 以 `updatedAt` 较新者为准。
 - **可选 DataRoost 同步**：在 Service Worker 中通过官方 DataRoost 同步 SDK 使用 `doc` 集合同步整个资料库；支持首次接入策略选择、离线 outbox、冲突副本、Token 失效提示与定时/手动/变更触发同步。详见下文。
@@ -30,7 +32,7 @@
 2. 打开 `edge://extensions` 或 `chrome://extensions`，开启「开发人员模式」。
 3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择 `dist/ext-sidepad/`。
 4. 每次改动后先递增 `manifest.json` 的 `version`，再运行 `npm run build`，并在扩展管理页点击「重新加载」。
-5. 首次安装会自动打开设置页；点击工具栏上的 ext-sidepad 图标即可打开/收起侧边栏。
+5. 首次安装会自动打开 SidePad 设置页；点击工具栏上的 SidePad 图标即可打开/收起侧边栏。
 
 发布包可从 GitHub Release 下载 `ext-sidepad-<version>.zip`，或用 `npm run package` 本地生成；解压后加载解压目录即可（`manifest.json` 位于根目录）。
 
@@ -51,7 +53,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 ### 快捷键与右键菜单
 
 - 侧边栏唤起：默认 `Alt+Shift+S`，可在 `chrome://extensions/shortcuts` 修改；点击工具栏图标同样打开/收起。
-- 网页中选中文本后右键：「将所选文本存入 ext-sidepad」会保存为新文档并把侧边栏切到前台（若浏览器限制自动打开，图标会显示「新」角标提示已保存）。
+- 网页中选中文本后右键：「将所选文本存入 SidePad」会保存为新文档并把侧边栏切到前台（若浏览器限制自动打开，图标会显示「新」角标提示已保存）。
 
 ### 备份格式
 
@@ -228,19 +230,19 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.1.0` ↔ `1.1.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.2.0` ↔ `1.2.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.1.0 && git push origin v1.1.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.1.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.2.0 && git push origin v1.2.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.2.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
 - 按最终简化需求，不区分「速查资料 / 草稿 / 命令库」模块；所有内容统一为 Markdown 文本文档，用分类（单篇文档最多一个分类）管理。
 - 分类删除为软删除并保留删除标记参与同步，但界面不提供分类回收站；删除分类会把其下文档改为未分类。
-- 右键菜单只保留一个保存入口（「将所选文本存入 ext-sidepad」）；新文档默认未分类，可在编辑器内选择分类。
+- 右键菜单只保留一个保存入口（「将所选文本存入 SidePad」）；新文档默认未分类，可在编辑器内选择分类。
 - 预览不加载远程图片（避免扩展在未主动联网时发请求），也不支持 HTML 原样渲染；链接仅允许 `http`、`https`、`mailto`。
 - 代码块格式化使用本地库：JSON 原生解析/序列化；YAML 使用 js-yaml（`lineWidth: -1`，键顺序保持）；XML 使用 DOMParser 校验并做 2 空格缩进（保留 `<?xml ...?>` 声明）；TOML 使用 smol-toml 的 parse/stringify。格式化不保证保留注释（YAML/TOML 解析后重排会丢失注释），这是格式化预览的预期行为，源文本不会被修改。
 - 同步集合固定为 `doc` 模式；连接配置（地址/Token/集合名/间隔）只保存在本机，不参与同步（避免 Token 进入同步数据）。

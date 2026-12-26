@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你考虑改进 ext-sidepad。项目规模不大，目标是保持实现直接、可审计、可离线加载。
+感谢你考虑改进 ext-sidepad（界面显示名称：**SidePad**，侧边栏文档编辑工具）。项目规模不大，目标是保持实现直接、可审计、可离线加载。
 
 ## 开发环境
 
@@ -24,7 +24,8 @@ npm run package    # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<m
 - 每次运行 `npm run build` 或 `npm run package` 都会清理并重新生成 `dist/ext-sidepad/`（目录名固定为项目名、不带版本号），这是浏览器中加载的插件源目录；`npm run package` 另外生成 `dist/ext-sidepad-<version>.zip` 并清理旧版本 zip。
 - 不在提交中包含 `dist/`、`node_modules/`、个人浏览器配置、真实 DataRoost Token 或任何密钥。
 - 版本号唯一来源是 `manifest.json` 的 `version`；不要在其他文件重复版本号。
-- 项目名固定为 `ext-sidepad`（目录名、`manifest.json` 的 `name`、README 标题、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip` 必须一致），请勿翻译或另起名字。
+- 项目名固定为 `ext-sidepad`（目录名、`manifest.json` 的 `name`、README 标题、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip`、存储键与备份标识必须一致），请勿翻译或另起名字。
+- 用户界面与浏览器展示名称固定为 **SidePad**（侧边栏文档编辑工具）：`manifest.json` 的 `short_name`、`action.default_title`、`commands` 描述、右键菜单、侧边栏标题/品牌、设置页标题与文案使用 SidePad；`ext-sidepad` 仅用于项目/技术标识。`npm run validate` 会检查这些约定。
 
 ## 代码约定
 

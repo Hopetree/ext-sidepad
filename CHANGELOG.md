@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### 变更
+
+- 统一用户界面与浏览器展示名称为 **SidePad**（侧边栏文档编辑工具）：新增 `manifest.short_name = "SidePad"`，更新 `description`、`action.default_title`、快捷键命令描述、右键菜单标题、侧边栏页面标题与品牌、设置页标题/副标题/快捷键说明/关于文案以及空状态引导文案。
+- 项目与插件技术标识保持 `ext-sidepad` 不变（目录名、`manifest.name`、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip`、备份标识与存储键）；`npm run validate` 新增 SidePad 展示名称约束。
+
 ## [1.1.0] - 2026-12-26
 
 ### 变更
