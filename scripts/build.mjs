@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the unpacked extension into dist/SidePad (plugin name, no version).
+// Build the unpacked extension into dist/ext-sidepad (project/directory name, no version).
 // Only runtime files are copied; manifest.json stays at the directory root.
 
 import fs from 'node:fs'
@@ -7,8 +7,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const BUILD_DIR_NAME = 'SidePad'
-const LEGACY_BUILD_DIR_NAME = 'ext-sidepad'
+export const BUILD_DIR_NAME = 'ext-sidepad'
+const LEGACY_BUILD_DIR_NAME = 'SidePad'
 
 // Runtime allowlist: keep the build directory and release zip minimal.
 export const RUNTIME_ENTRIES = [
@@ -81,8 +81,8 @@ export function readManifest(root = ROOT) {
 }
 
 /**
- * Rebuild dist/SidePad from the runtime allowlist.
- * Stale versioned release archives (and legacy ext-sidepad build artifacts) in
+ * Rebuild dist/ext-sidepad from the runtime allowlist.
+ * Stale versioned release archives (and legacy SidePad-named build artifacts) in
  * dist/ are removed so only the freshly built directory (and, after
  * `npm run package`, the current zip) remain.
  */
