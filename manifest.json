@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ext-sidepad",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "常驻侧边栏的 Markdown 文本资料库：自动保存、分类管理、预览格式化、本地备份，并支持可选的 DataRoost 同步。",
   "minimum_chrome_version": "116",
   "permissions": [

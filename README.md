@@ -22,17 +22,21 @@
 
 ## 安装（加载已解压）
 
-要求 Chromium 系浏览器（Chrome / Edge 等）**116 或更高版本**（`chrome.sidePanel.open` 所需）。项目无需构建，仓库根目录就是可直接加载的扩展目录：
+要求 Chromium 系浏览器（Chrome / Edge 等）**116 或更高版本**（`chrome.sidePanel.open` 所需）。
 
-1. 克隆仓库，或从 GitHub Release 下载 `ext-sidepad-<version>.zip` 并解压（解压后的目录中 `manifest.json` 位于根目录）。
+日常开发与联调的插件源目录**固定为 `dist/ext-sidepad/`**（以项目名命名、不带版本号；每次构建覆盖为最新运行文件）：
+
+1. 在项目根目录运行 `npm run build`（或 `npm run package`），生成 `dist/ext-sidepad/`（其中 `manifest.json` 位于目录根）。
 2. 打开 `edge://extensions` 或 `chrome://extensions`，开启「开发人员模式」。
-3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。
-4. 首次安装会自动打开设置页；点击工具栏上的 ext-sidepad 图标即可打开/收起侧边栏。
+3. 点击「加载解压缩的扩展 / 加载已解压的扩展程序」，选择 `dist/ext-sidepad/`。
+4. 每次改动后先递增 `manifest.json` 的 `version`，再运行 `npm run build`，并在扩展管理页点击「重新加载」。
+5. 首次安装会自动打开设置页；点击工具栏上的 ext-sidepad 图标即可打开/收起侧边栏。
 
-本地打包（可选，用于验证发布包）：
+发布包可从 GitHub Release 下载 `ext-sidepad-<version>.zip`，或用 `npm run package` 本地生成；解压后加载解压目录即可（`manifest.json` 位于根目录）。
 
 ```bash
-npm run package   # 生成 dist/ext-sidepad-<manifest version>.zip
+npm run build     # 生成/刷新 dist/ext-sidepad/（项目名目录，不带版本号，可直接作为插件源加载）
+npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<manifest version>.zip
 ```
 
 ## 使用说明
@@ -191,7 +195,8 @@ ext-sidepad/
 ├── tests/                     # node:test 单元测试
 ├── scripts/
 │   ├── validate.mjs           # 静态校验
-│   └── package.mjs            # 生成并验证发布 zip
+│   ├── build.mjs              # 生成 dist/ext-sidepad/（项目名，无版本号）
+│   └── package.mjs            # 刷新 dist/ext-sidepad/ 并生成、验证发布 zip
 ├── .github/workflows/ci.yml   # 校验、测试、打包、artifact、tag Release
 ├── README.md / CONTRIBUTING.md / SECURITY.md / CODE_OF_CONDUCT.md
 ├── CHANGELOG.md / LICENSE / THIRD_PARTY_NOTICES.md
@@ -206,23 +211,30 @@ ext-sidepad/
 npm test             # node --test tests/*.test.js
 npm run validate     # manifest/权限/CSP/代码安全/文档/工作流静态校验
 npm run check        # validate + test
-npm run package      # 生成 dist/ext-sidepad-<version>.zip 并校验 zip 内容
+npm run build        # 生成/刷新 dist/ext-sidepad/（项目名，不带版本号，直接作为插件源加载）
+npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<version>.zip 并校验
 ```
 
-修改代码后请重新在浏览器扩展管理页点击「重新加载」并手动验证侧边栏与设置页。贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+**版本与构建约定（必须遵守）**：
+
+- 每次改动都必须递增 `manifest.json` 的 `version`（语义化版本：修复用 patch、向后兼容的功能用 minor、破坏性变更用 major），同步更新 `CHANGELOG.md` 对应版本条目；`package.json` 不写 `version`，`manifest.json` 是唯一版本来源。
+- 每次构建（`npm run build` 或 `npm run package`）都会清理并重新生成 `dist/ext-sidepad/`：目录名固定为项目名 `ext-sidepad`、不带版本号，内容是可直接「加载已解压」的运行时文件。请始终把 `dist/ext-sidepad/` 作为浏览器里的插件源目录。
+- 构建会清理 `dist/` 中旧版本的发布 zip，避免误加载旧包；`dist/` 整体被 `.gitignore` 忽略，不提交到版本库。
+
+修改代码后请重新运行 `npm run build`，在浏览器扩展管理页点击「重新加载」并手动验证侧边栏与设置页。贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 流水线与发布
 
 `.github/workflows/ci.yml`：
 
-- `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包，并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.0.0` ↔ `1.0.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.1.0` ↔ `1.1.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
-1. 修改 `manifest.json` 的 `version`（唯一版本来源）与 `CHANGELOG.md`。
-2. 提交后打 tag 并推送：`git tag v1.0.0 && git push origin v1.0.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.0.0.zip`，解压后在扩展管理页加载解压目录即可。
+1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
+2. 提交后打 tag 并推送：`git tag v1.1.0 && git push origin v1.1.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.1.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
