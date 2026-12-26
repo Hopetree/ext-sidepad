@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ext-sidepad",
   "short_name": "SidePad",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "SidePad｜侧边栏文档编辑工具：自动保存的 Markdown 文本资料库，支持分类管理、预览格式化、本地备份与可选 DataRoost 同步。",
   "minimum_chrome_version": "116",
   "permissions": [

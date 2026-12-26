@@ -76,10 +76,22 @@
                 </p>
               </div>
               <div class="field">
-                <span id="interval-label" class="field-label">定时同步间隔</span>
-                <div id="interval-dropdown" class="block-dropdown"></div>
-                <p class="field-hint">
-                  安装/启动、业务数据变化（防抖）与手动同步也会触发。旧版内核最小周期为 1 分钟，会自动按内核限制执行。
+                <label class="field-label" for="interval">定时同步间隔</label>
+                <div class="input-with-suffix">
+                  <input
+                    id="interval"
+                    class="text-input"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="5"
+                    aria-describedby="interval-hint"
+                  />
+                  <span class="input-suffix" aria-hidden="true">分钟</span>
+                </div>
+                <p id="interval-hint" class="field-hint">
+                  手动输入分钟数（0.5–60；0.5 分钟即 30 秒，Chrome/Edge 120+ 最小周期，旧内核自动按 1 分钟执行）。安装/启动、业务数据变化（防抖）与手动同步也会触发。
                 </p>
               </div>
             </div>
