@@ -1,19 +1,19 @@
 # 贡献指南
 
-感谢你考虑改进 **SidePad**（侧边栏文档编辑工具；仓库/技术标识：ext-sidepad）。项目规模不大，目标是保持实现直接、可审计、可离线加载。
+感谢你考虑改进 ext-sidepad 插件（显示名称：**SidePad**，侧边栏文档编辑工具）。项目规模不大，目标是保持实现直接、可审计、可离线加载。
 
 ## 开发环境
 
 - Node.js 20+（CI 使用 Node 22）用于静态校验、单元测试与构建；项目**没有运行时 npm 依赖**，无需 `npm install`。
-- 浏览器：Chromium 系（Chrome / Edge）116+。运行 `npm run build` 后，在 `edge://extensions` 或 `chrome://extensions` 开启开发人员模式，点击「加载已解压的扩展程序」选择 **`dist/SidePad/`**（固定插件名目录、不带版本号，每次构建刷新）。
+- 浏览器：Chromium 系（Chrome / Edge）116+。运行 `npm run build` 后，在 `edge://extensions` 或 `chrome://extensions` 开启开发人员模式，点击「加载已解压的扩展程序」选择 **`dist/ext-sidepad/`**（固定目录名、不带版本号，每次构建刷新）。
 - 修改后请重新运行 `npm run build`，在扩展管理页点击「重新加载」，并手动检查侧边栏、设置页与 Service Worker 控制台。
 
 ```bash
 npm run validate   # manifest/权限/CSP/安全/资源/文档/工作流静态校验
 npm test           # node:test 单元测试
 npm run check      # validate + test
-npm run build      # 生成/刷新 dist/SidePad/（插件源目录，不带版本号）
-npm run package    # 先刷新 dist/SidePad/，再生成 dist/SidePad-<manifest version>.zip 并验证 zip 布局
+npm run build      # 生成/刷新 dist/ext-sidepad/（插件源目录，不带版本号）
+npm run package    # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-<manifest version>.zip 并验证 zip 布局
 ```
 
 ## 提交规范
@@ -21,15 +21,15 @@ npm run package    # 先刷新 dist/SidePad/，再生成 dist/SidePad-<manifest 
 - 一个提交只做一件逻辑相关的事；提交信息使用祈使句简述目的（例如 `fix: handle empty category name`）。
 - **每次改动都必须递增 `manifest.json` 的 `version`**（语义化版本：修复 patch、兼容功能 minor、破坏性变更 major），并同步更新 `CHANGELOG.md` 对应版本条目，不要把未发布改动留在 `Unreleased` 等待发布。
 - 修改行为时同步更新测试、`README.md` 与 `CHANGELOG.md`（当前版本条目）。
-- 每次运行 `npm run build` 或 `npm run package` 都会清理并重新生成 `dist/SidePad/`（目录名固定为插件名 SidePad、不带版本号），这是浏览器中加载的插件源目录；`npm run package` 另外生成 `dist/SidePad-<version>.zip` 并清理旧版本 zip。
+- 每次运行 `npm run build` 或 `npm run package` 都会清理并重新生成 `dist/ext-sidepad/`（目录名固定为插件名 SidePad、不带版本号），这是浏览器中加载的插件源目录；`npm run package` 另外生成 `dist/ext-sidepad-<version>.zip` 并清理旧版本 zip。
 - 不在提交中包含 `dist/`、`node_modules/`、个人浏览器配置、真实 DataRoost Token 或任何密钥。
 - 版本号唯一来源是 `manifest.json` 的 `version`；不要在其他文件重复版本号。
-- 插件名称固定为 **SidePad**（侧边栏文档编辑工具）：`manifest.json` 的 `name` / `short_name`、README 标题、构建目录 `dist/SidePad/`、发布包 `SidePad-<version>.zip`、CI artifact `SidePad-extension`、Release 标题与界面标题/文案统一使用 SidePad；**不要用工作目录名 `ext-sidepad` 作为插件名**。
-- `ext-sidepad` 仅保留为仓库路径与旧数据兼容的技术标识（备份内 `app` 字段、备份文件名前缀、`chrome.storage` 键、SDK 适配器前缀、控制台日志前缀、许可证署名等）；`package.json` 名称为 `sidepad`。`npm run validate` 会检查这些约定。
+- **插件显示名称**固定为 **SidePad**（侧边栏文档编辑工具）：`manifest.json` 的 `name` / `short_name`、浏览器扩展管理页、工具栏提示、命令说明、右键菜单、侧边栏/设置页标题与文案使用 SidePad。
+- **项目与打包标识**仍按目录名保持 `ext-sidepad`：README 标题、`package.json` 名称、构建目录 `dist/ext-sidepad/`、发布包 `ext-sidepad-<version>.zip`、CI artifact `ext-sidepad-extension`、Release 标题 `ext-sidepad v<version>`，以及备份 `app` 字段/文件名、`chrome.storage` 键、SDK 适配器前缀、控制台日志前缀与许可证署名。不要把目录名用作显示名称，也不要用显示名称替换打包标识。`npm run validate` 会检查这些约定。
 
 ## 代码约定
 
-- 界面使用原生 HTML/CSS/ES Modules，不引入框架或编译步骤（`npm run build` 仅按运行时白名单复制文件到 `dist/SidePad/` 并校验）；需要新第三方库时优先选择 MIT 兼容许可证，将构建产物放入 `vendor/`，补充许可证文本、`vendor/README.md` 与 `THIRD_PARTY_NOTICES.md`，并且不得从远程 URL 加载代码。
+- 界面使用原生 HTML/CSS/ES Modules，不引入框架或编译步骤（`npm run build` 仅按运行时白名单复制文件到 `dist/ext-sidepad/` 并校验）；需要新第三方库时优先选择 MIT 兼容许可证，将构建产物放入 `vendor/`，补充许可证文本、`vendor/README.md` 与 `THIRD_PARTY_NOTICES.md`，并且不得从远程 URL 加载代码。
 - 纯逻辑放在 `lib/` 并保持可在 Node 中直接测试（不依赖 DOM/chrome）；`background.js` 独占资料库写入、DataRoost SDK 状态与 `chrome.alarms`；页面只通过 `chrome.runtime.sendMessage` 与后台通信。
 - 禁止 `eval`、`new Function`、内联脚本、远程脚本、遥测或与功能无关的网络请求；`background.js` 不使用 `setInterval`（定时同步只用 `chrome.alarms`）。
 - 同步触发遵循「本地优先、延迟联网」：本地编辑/分类/删除/导入等只写本地资料库和 SDK 本地 outbox，并标记 `localChangesPending`，**不得**因数据变化直接触发网络同步；联网同步只允许由定时 alarm、手动同步、安装/启动、保存配置、首次接入初始化和重试失败项触发（详见 README「数据同步机制」）。

@@ -4,16 +4,19 @@
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-27
+
+### 修复
+
+- 修正 1.8.0 的命名变更范围：**仅插件显示名称改为 SidePad**（`manifest.json` 的 `name` / `short_name`、扩展管理页与界面文案）；项目与打包标识恢复按目录名 `ext-sidepad` 命名。
+- 构建目录恢复为 `dist/ext-sidepad/`（无版本号）；发布包恢复为 `ext-sidepad-<version>.zip`；CI artifact 恢复为 `ext-sidepad-extension`；Release 标题恢复为 `ext-sidepad v<version>`；`package.json` 名称恢复为 `ext-sidepad`；README 标题恢复为 `# ext-sidepad`；LICENSE 与第三方声明署名恢复为 `ext-sidepad`。
+- 构建脚本构建 `dist/ext-sidepad/` 时会清理此前误生成的 `dist/SidePad/` 与 `SidePad-*.zip`；静态校验同步检查“显示名称 SidePad + 打包/项目标识 ext-sidepad”的约定。
+
 ## [1.8.0] - 2026-12-27
 
 ### 变更
 
-- 插件名称改为 **SidePad**：`manifest.json` 的 `name` 由 `ext-sidepad` 改为 `SidePad`（`short_name` 保持 `SidePad`），浏览器扩展管理页、工具栏提示、权限说明与发布产物统一使用 SidePad；不再把工作目录名当作插件名。
-- README 标题改为 `# SidePad`，`package.json` 名称改为 `sidepad`，许可证与第三方声明署名同步调整。
-- 构建目录改为 `dist/SidePad/`（插件名、不带版本号）；构建脚本会清理旧的 `dist/ext-sidepad/` 构建目录与旧版 zip。
-- 发布包改为 `SidePad-<version>.zip`；GitHub Actions artifact 改为 `SidePad-extension`，Release 标题 `SidePad v<version>`，附件 `SidePad-<version>.zip`。
-- 静态校验更新：要求 `manifest.name === "SidePad"`、README 标题 `# SidePad`、构建目录 `dist/SidePad/`、发布包/工作流使用 SidePad 命名，并禁止构建脚本以 `ext-sidepad` 作为构建目录名。
-- 为兼容已有数据与日志，以下技术标识保持 `ext-sidepad` 不变：备份内 `app` 标识、备份文件名前缀、`chrome.storage` 键、DataRoost SDK 适配器前缀、控制台日志前缀。
+- 插件显示名称改为 **SidePad**（1.8.0 曾同时改动打包标识，已在 1.8.1 中恢复；最终约定为仅显示名称使用 SidePad，项目/打包标识保持 `ext-sidepad`）。
 
 ## [1.7.1] - 2026-12-27
 
