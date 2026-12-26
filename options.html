@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ext-sidepad 设置</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="page-header">
+        <div class="page-brand">
+          <img src="icons/icon48.png" alt="" width="36" height="36" />
+          <div>
+            <h1>ext-sidepad 设置</h1>
+            <p class="page-subtitle">侧边栏 Markdown 资料库 · 本地优先 · 可选 DataRoost 同步</p>
+          </div>
+        </div>
+        <span id="version-badge" class="version-badge">v1.0.0</span>
+      </header>
+
+      <main class="sections">
+        <section class="card" aria-labelledby="sync-heading">
+          <div class="card-header">
+            <h2 id="sync-heading">DataRoost 同步</h2>
+            <span id="sync-state-badge" class="state-badge" data-state="unconfigured">本地</span>
+          </div>
+          <p class="card-desc">
+            可选功能。未配置时所有文档与分类只保存在本机 <code>chrome.storage.local</code>，不会发起任何网络请求。
+            配置后通过 DataRoost 同步 SDK（doc 集合）双向同步整个资料库；Token 仅保存在本机，不写入日志，也不会进入导出备份。
+          </p>
+
+          <form id="config-form" class="config-form" autocomplete="off" novalidate>
+            <div class="field">
+              <label class="field-label" for="base-url">服务地址</label>
+              <input id="base-url" class="text-input" type="url" placeholder="http://127.0.0.1:8654" spellcheck="false" />
+              <p class="field-hint">
+                默认 <code>http://127.0.0.1:8654</code>。当前扩展仅申请了 <code>http://127.0.0.1:8654/*</code> 的
+                host 权限；其它地址需要在 <code>manifest.json</code> 的 <code>host_permissions</code> 中添加对应来源并重新加载扩展。
+              </p>
+              <p id="host-permission-note" class="inline-note" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="token">客户端 Token</label>
+              <input id="token" class="text-input" type="password" placeholder="dr_..." spellcheck="false" autocomplete="new-password" />
+              <p class="field-hint">
+                在 DataRoost 管理台「客户端」创建（类型选「浏览器扩展」），以 <code>dr_</code> 开头；建议只勾选本扩展使用的集合。
+                <span id="token-state" class="token-state"></span>
+              </p>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label class="field-label" for="collection">集合名（doc 模式）</label>
+                <input id="collection" class="text-input" type="text" placeholder="ext.sidepad.data" spellcheck="false" />
+                <p class="field-hint">
+                  匹配 <code>^[a-z0-9][a-z0-9._-]{0,63}$</code>。集合以 <code>doc</code> 模式创建后不可修改；Token 白名单需包含该集合。
+                </p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="interval">定时同步间隔</label>
+                <select id="interval" class="select-input">
+                  <option value="0.5">30 秒（Chrome 120+）</option>
+                  <option value="1">1 分钟</option>
+                  <option value="5">5 分钟</option>
+                  <option value="15">15 分钟</option>
+                  <option value="30">30 分钟</option>
+                  <option value="60">60 分钟</option>
+                </select>
+                <p class="field-hint">
+                  安装/启动、业务数据变化（防抖）与手动同步也会触发。旧版内核最小周期为 1 分钟，会自动按内核限制执行。
+                </p>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button id="save-config-btn" class="primary-btn" type="submit">保存并连接</button>
+              <button id="sync-now-btn" class="ghost-btn" type="button">立即同步</button>
+              <button id="disconnect-btn" class="danger-ghost-btn" type="button">断开并清除配置</button>
+            </div>
+            <p id="config-message" class="form-message" role="status" aria-live="polite"></p>
+          </form>
+
+          <div id="needs-init-panel" class="callout callout-warning" hidden>
+            <h3>首次接入：本地与服务器都有数据</h3>
+            <p>
+              为避免静默覆盖，请显式选择接入策略。两边的文档、分类均存在时会停在「待初始化」，直到你做出选择。
+            </p>
+            <ul class="callout-list">
+              <li><strong>合并（推荐）</strong>：保留两侧数据；同一记录两侧都有修改时生成「冲突副本」，不静默覆盖。</li>
+              <li><strong>以服务器为准</strong>：丢弃本地集合中的数据与待推送修改，完全采用服务器快照（需要二次确认）。</li>
+            </ul>
+            <div class="callout-actions">
+              <button id="init-merge-btn" class="primary-btn" type="button">合并（推荐）</button>
+              <button id="init-server-wins-btn" class="danger-ghost-btn" type="button">以服务器为准…</button>
+              <button id="init-backup-btn" class="ghost-btn" type="button">先导出本地备份</button>
+            </div>
+          </div>
+
+          <div id="failed-panel" class="callout callout-warning" hidden>
+            <h3>有记录同步失败</h3>
+            <p id="failed-text"></p>
+            <div class="callout-actions">
+              <button id="retry-failed-btn" class="ghost-btn" type="button">重试失败项</button>
+            </div>
+          </div>
+
+          <div id="conflicts-panel" class="callout callout-info" hidden>
+            <h3>同步冲突副本</h3>
+            <p>冲突时服务器版本保留在原记录，本地版本已作为带「冲突副本」标记的新文档保存在资料库中。核对后可自行删除副本。</p>
+            <ul id="conflicts-list" class="conflicts-list"></ul>
+            <div class="callout-actions">
+              <button id="clear-conflicts-btn" class="ghost-btn" type="button">清除冲突提示</button>
+            </div>
+          </div>
+
+          <div class="status-panel">
+            <h3>同步状态</h3>
+            <p id="sync-error-box" class="error-box" hidden></p>
+            <dl id="sync-facts" class="facts-grid"></dl>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="backup-heading">
+          <div class="card-header">
+            <h2 id="backup-heading">数据备份</h2>
+          </div>
+          <p class="card-desc">
+            导出包含全部文档、分类（包括回收站中的文档）的 JSON 备份，<strong>不包含</strong> DataRoost 配置与 Token。
+            导入时按记录 ID 合并：同 ID 以 <code>updatedAt</code> 较新者为准，不会清空现有数据；适合迁移或恢复误删。
+          </p>
+          <div class="form-actions">
+            <button id="export-backup-btn" class="ghost-btn" type="button">导出 JSON 备份</button>
+            <button id="import-backup-btn" class="ghost-btn" type="button">导入 JSON 备份</button>
+            <input id="import-file-input" type="file" accept="application/json,.json" hidden />
+          </div>
+          <p id="backup-message" class="form-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="card" aria-labelledby="shortcuts-heading">
+          <div class="card-header">
+            <h2 id="shortcuts-heading">快捷键与入口</h2>
+          </div>
+          <dl class="facts-grid">
+            <dt>打开/收起侧边栏</dt>
+            <dd>点击工具栏扩展图标</dd>
+            <dt>快捷键唤起侧边栏</dt>
+            <dd>
+              <span id="shortcut-value">读取中…</span>
+              <button id="copy-shortcuts-url-btn" class="link-btn" type="button">复制快捷键设置页地址</button>
+            </dd>
+            <dt>保存网页选中文本</dt>
+            <dd>在网页中选中文字 → 右键 →「将所选文本存入 ext-sidepad」</dd>
+          </dl>
+          <p class="card-desc small">
+            快捷键可在 <code>chrome://extensions/shortcuts</code> 中自定义（Chrome 未提供扩展直接打开该页的 API，请手动粘贴访问）。
+          </p>
+        </section>
+
+        <section class="card" aria-labelledby="about-heading">
+          <div class="card-header">
+            <h2 id="about-heading">关于与隐私</h2>
+          </div>
+          <p class="card-desc">
+            ext-sidepad 是本地优先的浏览器扩展：除你主动配置的 DataRoost 同步外不发起网络请求，不含遥测、远程代码或内置密钥。
+            许可证为 MIT；第三方组件（marked、DOMPurify、js-yaml、highlight.js、smol-toml、DataRoost Sync SDK）随扩展本地打包，详见
+            <code>THIRD_PARTY_NOTICES.md</code>。
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="server-wins-dialog" class="dialog" aria-labelledby="server-wins-title">
+      <div class="dialog-header">
+        <h2 id="server-wins-title" class="dialog-title">以服务器为准（危险操作）</h2>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-text">
+          此操作会<strong>丢弃本地该集合的所有数据与待推送修改</strong>，并完全采用服务器快照。如果服务器为空，本地资料库也会被清空。
+        </p>
+        <label class="ack-label">
+          <input id="server-wins-ack" type="checkbox" />
+          <span>我已知晓本地数据将被丢弃，并确认以服务器为准</span>
+        </label>
+      </div>
+      <div class="dialog-footer">
+        <button id="server-wins-cancel" class="ghost-btn" type="button">取消</button>
+        <button id="server-wins-confirm" class="danger-btn" type="button" disabled>确认以服务器为准</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="js/options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ext-sidepad</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div id="app" class="app" data-view="list">
+      <header class="topbar">
+        <div class="brand-row">
+          <div class="brand">
+            <img src="icons/icon32.png" alt="" width="20" height="20" />
+            <span class="brand-name">ext-sidepad</span>
+          </div>
+          <div class="brand-actions">
+            <button
+              id="sync-pill"
+              class="sync-pill"
+              type="button"
+              data-state="unconfigured"
+              title="DataRoost 同步状态（点击打开设置）"
+              aria-label="DataRoost 同步状态"
+            >
+              <span class="sync-dot" aria-hidden="true"></span>
+              <span id="sync-pill-text" class="sync-pill-text">本地</span>
+            </button>
+            <button
+              id="open-options"
+              class="icon-btn"
+              type="button"
+              title="设置、同步与备份"
+              aria-label="设置、同步与备份"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.2"></circle>
+                <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar-row list-only">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="搜索标题、正文、分类"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="搜索文档"
+            />
+            <button id="search-clear" class="search-clear" type="button" aria-label="清空搜索" hidden>×</button>
+          </div>
+          <button id="new-doc-btn" class="primary-btn" type="button">＋ 新建</button>
+        </div>
+
+        <nav id="category-bar" class="category-bar list-only" aria-label="分类筛选"></nav>
+      </header>
+
+      <div id="notice-area" class="notice-area" aria-live="polite"></div>
+      <main id="main" class="main"></main>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <dialog id="category-dialog" class="dialog" aria-labelledby="category-dialog-title">
+      <div class="dialog-header">
+        <h2 id="category-dialog-title" class="dialog-title">管理分类</h2>
+        <button id="category-dialog-close" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <form id="category-create-form" class="form-row" autocomplete="off">
+          <input
+            id="category-create-input"
+            class="text-input"
+            type="text"
+            maxlength="40"
+            placeholder="新分类名称"
+            aria-label="新分类名称"
+          />
+          <button class="primary-btn" type="submit">添加</button>
+        </form>
+        <div id="category-list" class="category-list"></div>
+        <p id="category-dialog-message" class="dialog-error" role="alert"></p>
+        <p class="dialog-hint">分类用于整理文档；删除分类不会删除文档，其中的文档会变为「未分类」。</p>
+      </div>
+    </dialog>
+
+    <dialog id="confirm-dialog" class="dialog dialog-sm" aria-labelledby="confirm-title">
+      <div class="dialog-header">
+        <h2 id="confirm-title" class="dialog-title">请确认</h2>
+      </div>
+      <div class="dialog-body">
+        <p id="confirm-message" class="dialog-text"></p>
+      </div>
+      <div class="dialog-footer">
+        <button id="confirm-cancel" class="ghost-btn" type="button">取消</button>
+        <button id="confirm-ok" class="danger-btn" type="button">确认</button>
+      </div>
+    </dialog>
+
+    <!-- Vendored libraries (local files only; no remote code). Classic scripts run before the module below. -->
+    <script src="vendor/marked.min.js"></script>
+    <script src="vendor/purify.min.js"></script>
+    <script src="vendor/js-yaml.min.js"></script>
+    <script src="vendor/smol-toml.min.js"></script>
+    <script src="vendor/highlight.min.js"></script>
+    <script type="module" src="js/sidepanel.js"></script>
+  </body>
+</html>
