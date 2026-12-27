@@ -18,7 +18,7 @@
 
 - **侧边栏**：点击工具栏图标打开/收起；快捷键 `Alt+Shift+S` 唤起（可在 `chrome://extensions/shortcuts` 自定义）；窄侧边栏布局，浅色/深色跟随系统。
 - **统一文本文档**：所有内容都是 Markdown 文本文档；**新建文档默认进入编辑模式，打开已有文档默认进入预览模式**，顶部可随时在「编辑 / 预览」间切换；输入停止 2 秒后自动保存；`Tab` 键缩进 4 个空格（支持多行选中整体缩进与 `Shift+Tab` 反缩进）；编辑区「编辑 / 预览」同一行右侧提供「自动换行」「显示行号」自定义勾选框（均默认开启，行号仅在编辑状态显示）与「复制」按钮（复制完整 Markdown 原文）。
-- **分类管理**：可创建、重命名、删除分类；每篇文档归属一个分类（或未分类）。文档列表支持按分类筛选、置顶、搜索标题/正文/分类名；删除分类时其中的文档自动变为未分类，不会删除文档。
+- **分类管理**：可创建、重命名、删除分类；每篇文档归属一个分类（或未分类）。在「管理分类」对话框中可拖动分类调整显示顺序（左侧拖动手柄或分类行空白处，拖动时显示插入位置指示线），新顺序会立即应用到分类栏、筛选与编辑器分类下拉，并保存在分类记录的 `order` 字段中参与备份和同步。文档列表支持按分类筛选、置顶、搜索标题/正文/分类名；删除分类时其中的文档自动变为未分类，不会删除文档。
 - **Markdown 预览**：标题、列表、引用、链接（新标签打开）、表格、加粗、行内代码等（marked + DOMPurify 本地渲染，不执行不可信 HTML；预览中的远程图片会被替换为占位符，避免隐式联网）。
 - **代码块处理**：
   - `json` / `yaml` / `xml` / `toml`：预览时自动校验并格式化缩进，等宽 + 语法高亮，右上角复制按钮复制**格式化后的内容**；解析失败时给出明确错误并回退显示原文（复制原文）。
@@ -60,6 +60,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 - **显示行号**：在「编辑 / 预览」同一行、位于「复制」按钮左侧提供「显示行号」自定义勾选框，**默认开启**；开启时**仅在编辑状态显示行号**（预览模式不显示），关闭后编辑状态也不显示。行号按逻辑行编号，随自动换行折行高度、正文行数与竖向滚动同步（侧栏宽度变化时自动重算），与「自动换行」偏好一起保存在本机 `sidepad:editor-prefs` 的 `lineNumbers` 字段（不参与 DataRoost 同步）。
 - **复制与窄宽度布局**：「复制」按钮复制完整 Markdown 原文（点击后短暂显示「已复制」/「复制失败」再恢复「复制」）。左侧「编辑 / 预览」分段按钮与右侧控件整体保持单行不换行；侧栏较窄时自动压缩按钮内边距、字号与间距，在最小侧栏宽度下仍保持同一行显示。
 - 分类栏包含「全部」「未分类」、各分类及「管理分类」入口；在某个分类筛选下新建文档会自动归入该分类。
+- **调整分类顺序**：点击「管理分类」，按住分类行左侧的点状拖动手柄或行内非输入框区域上下拖动，拖到目标分类上半部/下半部会出现插入指示线；松开即保存新顺序并同步刷新分类栏、分类筛选与编辑器中的分类下拉。分类顺序保存在分类记录的 `order` 字段（非负整数），刷新/重载后保持；历史分类未设置 `order` 时按名称排序，设置过顺序后新建的分类默认排在已排序分类之后。顺序变更只写本地资料库与 SDK 本地 outbox（不触发联网同步），会随备份导出/导入与下一次 DataRoost 同步保留。
 - 回收站中可恢复文档或彻底删除（彻底删除会同步删除 DataRoost 中的对应记录，无法恢复）。
 
 ### 快捷键与右键菜单
@@ -93,7 +94,7 @@ npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<ma
 }
 ```
 
-分类记录的 `kind` 为 `category`，使用 `name` 字段，ID 同样为 `category-<唯一后缀>`；`categoryId` 指向 `category-…` 记录或为 `null`。软删除记录（`deleted: true`）会保留在备份中；DataRoost 配置与 Token 永远不会写入备份。
+分类记录的 `kind` 为 `category`，使用 `name` 字段与可选的 `order`（非负整数，越小越靠前；缺省时排在已排序分类之后并按名称排序），ID 同样为 `category-<唯一后缀>`；`categoryId` 指向 `category-…` 记录或为 `null`。软删除记录（`deleted: true`）会保留在备份中；DataRoost 配置与 Token 永远不会写入备份。
 
 ### 资源 ID 前缀约定（doc 集合）
 
@@ -202,7 +203,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 #### 同步状态与数据模型
 
 - **唯一同步入口**：同步 SDK 客户端、`chrome.alarms` 监听与同步状态全部在 Background Service Worker（`background.js`，ES module）中；侧边栏与设置页只通过 `chrome.runtime.sendMessage` 通信。监听器在脚本顶层同步注册，不依赖常驻内存，不使用 `setInterval`。
-- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），记录 ID 固定为 `<类型前缀>-<唯一后缀>`（`document-…` / `category-…`，见「资源 ID 前缀约定」），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
+- **数据模型**：文档与分类都作为 `doc` 集合中的记录同步（`kind: 'document' | 'category'`），记录 ID 固定为 `<类型前缀>-<唯一后缀>`（`document-…` / `category-…`，见「资源 ID 前缀约定」），每条记录包含稳定 `id`、`createdAt`、`updatedAt`、`deleted`、`deletedAt`；分类记录还可包含可选 `order`（非负整数，用于自定义显示顺序；无 `order` 的旧分类按名称排序排在已排序分类之后）；删除采用可恢复软删除（`deleted: true`，保留在数据中参与同步）；彻底删除才调用 SDK `delete` 生成服务端墓碑。
 - **本地存储**：
   - 业务资料库：`sidepad:library`（`chrome.storage.local`，本地优先，DataRoost 未配置/不可用时照常读写）。
   - DataRoost 配置：`sidepad:dataroost-config`（含 Token，仅本机）。
@@ -221,6 +222,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 7. 在管理台轮换/吊销 Token，确认扩展在下次同步时提示重新配置 Token；重新填写后恢复同步。
 8. 在扩展管理页检查 Service Worker 控制台无异常；检查 `chrome.storage.local` 中 Token 仅存在于配置键且未写入日志。
 9. 新建文档并创建分类后，检查 `chrome.storage.local` 的 `sidepad:library` 与 DataRoost 服务端记录：文档 ID 以 `document-` 开头、分类 ID 以 `category-` 开头，同类型内唯一，后续编辑或重复同步不会改变 ID；冲突副本保留原前缀。
+10. 打开「管理分类」，拖动分类调整顺序：确认出现插入指示线、松开后分类栏/分类下拉顺序立即更新；刷新或重载后顺序保持，导出 JSON 备份包含分类 `order` 字段，分类记录变更标记为待同步而不立即联网。
 
 ## 权限与隐私
 
@@ -308,13 +310,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.11.3` ↔ `1.11.3`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.12.0` ↔ `1.12.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.11.3 && git push origin v1.11.3`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.11.3.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.12.0 && git push origin v1.12.0`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.12.0.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 

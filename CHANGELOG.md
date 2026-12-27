@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-27
+
+### 新增
+
+- 「管理分类」对话框支持拖动分类调整顺序：
+  - 每个分类行新增拖动手柄并支持拖放排序；拖动时显示插入位置指示线（`drop-before` / `drop-after`），松开后立即保存并刷新分类栏、分类筛选与编辑器分类下拉。
+  - 分类记录新增可选 `order` 字段（非负整数）：`cleanCategoryOrder` 校验/归一化，`createCategory` / `normalizeStoredRecord` / `updateRecord` / JSON 备份导出导入均保留；`visibleCategories` 按 `order` 升序排序，缺少 `order` 的旧分类按原名称排序并排在已排序分类之后，新建分类默认追加在已排序分类后。
+  - 新增后台消息 `library:reorder-categories`（`reorderCategoriesInternal`）：校验提交的分类列表与当前活跃分类完全一致，按新顺序写入 `order`（`0..n-1`），更新本地资料库、镜像到 SDK 本地 outbox 并标记待同步（不直接触发联网同步）。
+- 更新 README 分类管理、备份字段、数据模型与验证清单；`scripts/validate.mjs` 增加分类排序与拖拽检查；`tests/records.test.js` / `tests/query.test.js` 增加 `order` 校验与排序测试。版本号升至 `1.12.0`。
+
 ## [1.11.3] - 2026-12-27
 
 ### 文档
