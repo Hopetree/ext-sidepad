@@ -156,6 +156,7 @@ const ICON_PATHS = {
   copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
   restore: ['M4 12a8 8 0 1 0 2.3-5.6', 'M4 4v4h4'],
+  grip: ['M9 6h.01', 'M15 6h.01', 'M9 12h.01', 'M15 12h.01', 'M9 18h.01', 'M15 18h.01'],
 }
 
 function starIcon(filled) {
@@ -1453,6 +1454,31 @@ function setCategoryDialogMessage(message) {
   els.categoryDialogMessage.textContent = message || ''
 }
 
+let categoryDragId = null
+
+function resetCategoryDragState() {
+  categoryDragId = null
+  if (!els.categoryList) return
+  for (const row of els.categoryList.querySelectorAll('.category-row')) {
+    row.classList.remove('is-dragging', 'drop-before', 'drop-after')
+  }
+}
+
+async function reorderCategories(ids) {
+  try {
+    const res = await send({ type: MESSAGE.LIBRARY_REORDER_CATEGORIES, ids })
+    for (const record of res.records || []) upsertLocalRecord(record)
+    setCategoryDialogMessage('')
+    renderCategoryDialog()
+    renderCategoryBar()
+    if (state.view === 'list') renderMain()
+    if (res.changed > 0) showToast('已调整分类顺序')
+  } catch (error) {
+    setCategoryDialogMessage(error.message || '调整分类顺序失败')
+    renderCategoryDialog()
+  }
+}
+
 function openCategoryDialog() {
   setCategoryDialogMessage('')
   renderCategoryDialog()
@@ -1462,6 +1488,7 @@ function openCategoryDialog() {
 }
 
 function renderCategoryDialog() {
+  resetCategoryDragState()
   const categories = visibleCategories(state.library.records)
   const records = state.library.records
   const children = []
@@ -1543,15 +1570,88 @@ function renderCategoryDialog() {
         void save()
       }
     })
-    children.push(
-      h(
-        'div',
-        { class: 'category-row' },
-        input,
-        h('button', { type: 'button', class: 'ghost-btn', onclick: save }, '保存'),
-        h('button', { type: 'button', class: 'danger-ghost-btn', onclick: remove }, '删除'),
-      ),
+    const dragHandle = h(
+      'span',
+      {
+        class: 'category-drag-handle',
+        title: '拖动调整分类顺序',
+        'aria-hidden': 'true',
+      },
+      svgIcon(ICON_PATHS.grip, { strokeWidth: 2.4 }),
     )
+    const row = h(
+      'div',
+      {
+        class: 'category-row',
+        draggable: 'true',
+        dataset: { categoryId: category.id },
+      },
+      dragHandle,
+      input,
+      h('button', { type: 'button', class: 'ghost-btn', onclick: save }, '保存'),
+      h('button', { type: 'button', class: 'danger-ghost-btn', onclick: remove }, '删除'),
+    )
+    row.addEventListener('pointerdown', (event) => {
+      // Keep inputs editable/selectable: only the drag handle (or row padding) starts a drag.
+      row.draggable = !event.target.closest('input, button')
+    })
+    row.addEventListener('pointerup', () => {
+      row.draggable = true
+    })
+    row.addEventListener('pointercancel', () => {
+      row.draggable = true
+    })
+    row.addEventListener('dragstart', (event) => {
+      resetCategoryDragState()
+      categoryDragId = category.id
+      row.classList.add('is-dragging')
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', category.id)
+      }
+    })
+    const dropAfter = (event) => {
+      const rect = row.getBoundingClientRect()
+      const hasPointer = event.clientY > 0 || event.clientX > 0
+      if (hasPointer) return event.clientY > rect.top + rect.height / 2
+      // Synthetic drag events without coordinates: move downward items after the target.
+      const current = visibleCategories(state.library.records).map((item) => item.id)
+      return current.indexOf(categoryDragId) < current.indexOf(category.id)
+    }
+    row.addEventListener('dragover', (event) => {
+      if (!categoryDragId || categoryDragId === category.id) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+      const after = dropAfter(event)
+      for (const other of els.categoryList.querySelectorAll('.category-row')) {
+        other.classList.remove('drop-before', 'drop-after')
+      }
+      row.classList.add(after ? 'drop-after' : 'drop-before')
+    })
+    row.addEventListener('dragleave', (event) => {
+      if (event.relatedTarget && row.contains(event.relatedTarget)) return
+      row.classList.remove('drop-before', 'drop-after')
+    })
+    row.addEventListener('drop', (event) => {
+      if (!categoryDragId) return
+      event.preventDefault()
+      const draggedId = categoryDragId
+      const ids = visibleCategories(state.library.records).map((item) => item.id)
+      const after = dropAfter(event)
+      resetCategoryDragState()
+      if (draggedId === category.id) return
+      const remaining = ids.filter((id) => id !== draggedId)
+      const targetIndex = remaining.indexOf(category.id)
+      if (targetIndex < 0) return
+      remaining.splice(after ? targetIndex + 1 : targetIndex, 0, draggedId)
+      if (remaining.join('\u0000') === ids.join('\u0000')) return
+      void reorderCategories(remaining)
+    })
+    row.addEventListener('dragend', () => {
+      row.draggable = true
+      resetCategoryDragState()
+    })
+    children.push(row)
   }
   els.categoryList.replaceChildren(...children)
 }
@@ -1653,6 +1753,7 @@ els.categoryCreateForm.addEventListener('submit', (event) => void handleCreateCa
 els.categoryClose.addEventListener('click', () => els.categoryDialog.close())
 els.categoryDialog.addEventListener('close', () => {
   state.categoryDialogOpen = false
+  resetCategoryDragState()
 })
 els.categoryDialog.addEventListener('click', (event) => {
   if (event.target === els.categoryDialog) els.categoryDialog.close()

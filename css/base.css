@@ -659,9 +659,67 @@ button:disabled {
 }
 
 .category-row {
+  position: relative;
   display: flex;
   gap: 5px;
   align-items: center;
+}
+
+.category-drag-handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--faint);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.category-drag-handle:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.category-drag-handle:active {
+  cursor: grabbing;
+}
+
+.category-drag-handle svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.category-row.is-dragging {
+  opacity: 0.45;
+}
+
+.category-row.is-dragging .category-drag-handle {
+  cursor: grabbing;
+}
+
+.category-row.drop-before::before,
+.category-row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.category-row.drop-before::before {
+  top: -4px;
+}
+
+.category-row.drop-after::after {
+  bottom: -4px;
 }
 
 .category-row .text-input {

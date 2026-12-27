@@ -172,6 +172,42 @@ test('createCategory cleans names and rejects empty names', () => {
   assert.equal(long.name.length, 40)
 })
 
+test('category order is validated, preserved and updated like other fields', () => {
+  const ordered = category({ order: 3.9 })
+  assert.equal(ordered.order, 3)
+  assert.equal('order' in category(), false)
+  assert.equal('order' in category({ order: -1 }), false)
+  assert.equal('order' in category({ order: 'abc' }), false)
+  assert.equal('order' in doc({ order: 5 }), false)
+
+  const normalized = normalizeStoredRecord({
+    id: 'category-1',
+    kind: 'category',
+    name: '工作',
+    order: 2,
+    updatedAt: T1.toISOString(),
+  })
+  assert.equal(normalized.order, 2)
+  const invalid = normalizeStoredRecord({
+    id: 'category-1',
+    kind: 'category',
+    name: '工作',
+    order: -5,
+    updatedAt: T1.toISOString(),
+  })
+  assert.equal('order' in invalid, false)
+
+  const moved = updateRecord(normalized, { order: 0 }, T2)
+  assert.equal(moved.order, 0)
+  assert.equal(moved.updatedAt, T2.toISOString())
+  assert.equal(updateRecord(moved, { order: 0 }, T2), moved)
+  assert.equal(updateRecord(normalized, { name: '  新名称  ' }, T2).order, 2)
+
+  const backup = exportBackup({ [ordered.id]: ordered }, { now: T2 })
+  const parsed = parseBackup(JSON.stringify(backup))
+  assert.equal(parsed.records[ordered.id].order, 3)
+})
+
 test('isValidRecordId enforces byte length, slash and control characters', () => {
   assert.equal(isValidRecordId('document-1'), true)
   assert.equal(isValidRecordId('a'.repeat(200)), true)

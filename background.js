@@ -753,6 +753,43 @@ async function emptyTrashInternal() {
   return { purged: ids.length }
 }
 
+async function reorderCategoriesInternal(message) {
+  const rawIds = message && Array.isArray(message.ids) ? message.ids : null
+  if (!rawIds) throw codeError('invalid_request', '缺少分类顺序列表')
+  const ids = []
+  const seen = new Set()
+  for (const id of rawIds) {
+    if (typeof id !== 'string' || !id || seen.has(id)) {
+      throw codeError('invalid_request', '分类顺序列表不合法')
+    }
+    ids.push(id)
+    seen.add(id)
+  }
+  const library = await readLibrary()
+  const activeIds = Object.values(library.records)
+    .filter((record) => record.kind === CATEGORY_KIND && !record.deleted)
+    .map((record) => record.id)
+  if (ids.length !== activeIds.length || activeIds.some((id) => !seen.has(id))) {
+    throw codeError('invalid_request', '分类列表已变化，请刷新后重试')
+  }
+  const now = new Date()
+  const changed = []
+  for (let index = 0; index < ids.length; index += 1) {
+    const record = library.records[ids[index]]
+    if (record.order === index) continue
+    const next = updateRecord(record, { order: index }, now)
+    if (next !== record) {
+      library.records[next.id] = next
+      changed.push(next)
+    }
+  }
+  if (changed.length === 0) return { changed: 0, records: [] }
+  await writeLibrary(library)
+  for (const record of changed) await mirrorRecordToSdk(record)
+  await markLocalChangesPending()
+  return { changed: changed.length, records: changed }
+}
+
 async function createCategoryInternal(input) {
   const raw = input && typeof input === 'object' ? input : {}
   const name = cleanCategoryName(raw.name)
@@ -959,6 +996,8 @@ async function handleMessage(message) {
       return enqueue(() => emptyTrashInternal())
     case MESSAGE.LIBRARY_CREATE_CATEGORY:
       return enqueue(() => createCategoryInternal(message))
+    case MESSAGE.LIBRARY_REORDER_CATEGORIES:
+      return enqueue(() => reorderCategoriesInternal(message))
     case MESSAGE.LIBRARY_DELETE_CATEGORY:
       return enqueue(() => deleteCategoryInternal(message.id))
     case MESSAGE.BACKUP_EXPORT:

@@ -50,6 +50,37 @@ test('visibleCategories excludes deleted categories and sorts by name', () => {
   assert.equal(map.has('category-gone'), false)
 })
 
+test('visibleCategories follows explicit order and keeps unordered categories last', () => {
+  const ordered = {
+    'category-a': { id: 'category-a', kind: 'category', name: '乙', order: 2, deleted: false },
+    'category-b': { id: 'category-b', kind: 'category', name: '甲', order: 0, deleted: false },
+    'category-c': { id: 'category-c', kind: 'category', name: '丙', order: 1, deleted: false },
+    'category-gone': { id: 'category-gone', kind: 'category', name: '已删除', order: -1, deleted: true },
+  }
+  assert.deepEqual(visibleCategories(ordered).map((category) => category.id), [
+    'category-b',
+    'category-c',
+    'category-a',
+  ])
+  const mixed = {
+    ...ordered,
+    'category-d': { id: 'category-d', kind: 'category', name: 'Beta', deleted: false },
+    'category-e': { id: 'category-e', kind: 'category', name: 'Alpha', deleted: false },
+  }
+  assert.deepEqual(visibleCategories(mixed).map((category) => category.id), [
+    'category-b',
+    'category-c',
+    'category-a',
+    'category-e',
+    'category-d',
+  ])
+  const tied = {
+    'category-x': { id: 'category-x', kind: 'category', name: 'B', order: 0, deleted: false },
+    'category-y': { id: 'category-y', kind: 'category', name: 'A', order: 0, deleted: false },
+  }
+  assert.deepEqual(visibleCategories(tied).map((category) => category.id), ['category-y', 'category-x'])
+})
+
 test('activeCategoryId treats missing/deleted categories as uncategorized', () => {
   const map = categoryNameMap(records)
   assert.equal(activeCategoryId(records['document-a'], map), 'category-work')

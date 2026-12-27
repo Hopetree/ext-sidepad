@@ -241,6 +241,28 @@ if (exists('background.js')) {
   ok(!background.includes('scheduleDebouncedSync'), 'background.js must not trigger network sync on data changes (Plan A)')
   ok(background.includes('markLocalChangesPending()'), 'background.js must mark local edits as pending for the UI status')
   ok(background.includes('chrome.permissions') && background.includes('hasHostPermission'), 'background.js must check runtime optional host permission for any configured address')
+  ok(
+    background.includes('reorderCategoriesInternal') && background.includes('LIBRARY_REORDER_CATEGORIES'),
+    'background.js must persist category drag ordering',
+  )
+}
+if (exists('lib/query.js')) {
+  const queryLib = read('lib/query.js')
+  ok(queryLib.includes('a.order') && queryLib.includes('b.order'), 'visibleCategories must respect explicit category order')
+}
+if (exists('js/sidepanel.js')) {
+  const sidepanel = read('js/sidepanel.js')
+  ok(
+    sidepanel.includes('category-drag-handle') && sidepanel.includes('LIBRARY_REORDER_CATEGORIES'),
+    'sidepanel.js must support drag-sorting categories in the category dialog',
+  )
+}
+if (exists('css/base.css')) {
+  const baseCss = read('css/base.css')
+  ok(
+    baseCss.includes('.category-drag-handle') && baseCss.includes('.category-row.drop-before'),
+    'css/base.css must style the category drag handle and drop indicators',
+  )
 }
 if (exists('js/options.js')) {
   const optionsJs = read('js/options.js')
