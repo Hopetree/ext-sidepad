@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-28
+
+### 修复
+
+- 重绘应用图标，解决旧 PNG 硬边缘锯齿明显、缩小/放大后发虚的问题：
+  - 新增 128px 矢量母版 `icons/icon.svg`；`scripts/render-icons.mjs`（`npm run icons`，可用 `CHROME_PATH` 指定本地 Chromium）按 16 / 32 / 48 / 128 每个尺寸独立直接栅格化，不再用同一张图缩放；16px 采用像素对齐的 3 行/3 点光学简化版，32/48/128 使用对齐像素网格的圆角几何。
+  - 新 PNG 为 8-bit RGBA、带平滑抗锯齿透明边缘，沿用 `#0d6e64` / `#99f6e4` / `#ffffff` 配色；`sidepanel.html`、`options.html`、`manifest.json` 继续引用对应尺寸文件。
+  - `scripts/validate.mjs` 增加图标 PNG 尺寸/色彩模式、矢量母版与重建脚本校验；README 补充图标来源与重建命令，并刷新 README 界面截图以显示新图标；版本号升至 `1.12.1`。
+
 ## [1.12.0] - 2026-12-27
 
 ### 新增

@@ -47,6 +47,7 @@
 ```bash
 npm run build     # 生成/刷新 dist/ext-sidepad/（目录名，不带版本号，可直接作为插件源加载）
 npm run package   # 先构建 dist/ext-sidepad/，再生成 dist/ext-sidepad-<manifest version>.zip
+npm run icons     # 从 icons/icon.svg 与分尺寸矢量模板重新渲染 16/32/48/128 图标（需要本地 Chrome/Edge，可用 CHROME_PATH 指定）
 ```
 
 ## 使用说明
@@ -245,6 +246,7 @@ SidePad 采用「**本地优先、延迟联网**」的同步机制：**编辑等
 按功能规模选择**原生实现、零运行时依赖**：没有框架、打包器或运行时 npm 依赖，仓库根目录直接是可加载扩展，便于审计与离线加载。
 
 - 界面：原生 HTML/CSS/ES Modules；`sidepanel.html` + `js/sidepanel.js`，`options.html` + `js/options.js`；所有下拉选择统一使用共享的可访问自定义组件 `js/dropdown.js`（支持鼠标、键盘方向键/Enter/Escape/首字匹配与 ARIA 状态），图标使用内联 SVG，浅色/深色样式一致。
+- 图标：`icons/icon.svg` 为 128px 矢量母版；`npm run icons`（`scripts/render-icons.mjs`）使用本地 Chromium 按 16 / 32 / 48 / 128 每个尺寸分别直接栅格化（16px 为像素对齐的三行简化版），每个尺寸独立对齐像素网格、带平滑抗锯齿透明边缘，不使用同一张图缩放。
 - 后台：`background.js`（MV3 module Service Worker），负责本地资料库、DataRoost SDK、alarms 同步、右键菜单与消息处理。
 - 纯逻辑模块：`lib/records.js`（记录/分类/软删除/备份、资源 ID 前缀与迁移）、`lib/query.js`（筛选/搜索/排序/摘要）、`lib/config.js`（配置校验、origin 权限模式、适配器命名）、`lib/editor.js`（Tab/Shift+Tab 4 空格缩进与反缩进）、`lib/constants.js`。
 - 预览：`js/markdown.js` + `js/code-format.js` + `js/clipboard.js`；本地打包 marked、DOMPurify、js-yaml、highlight.js、smol-toml。
@@ -273,7 +275,7 @@ ext-sidepad/
 │   ├── records.js
 │   └── query.js
 ├── vendor/                    # 本地打包的第三方库、许可证与来源说明
-├── icons/                     # 16/32/48/128 PNG 图标
+├── icons/                     # 16/32/48/128 PNG 图标 + icon.svg 矢量母版
 ├── tests/                     # node:test 单元测试
 ├── scripts/
 │   ├── validate.mjs           # 静态校验
@@ -310,13 +312,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.12.0` ↔ `1.12.0`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.12.1` ↔ `1.12.1`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.12.0 && git push origin v1.12.0`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.12.0.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.12.1 && git push origin v1.12.1`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.12.1.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
