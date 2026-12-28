@@ -339,10 +339,25 @@ for (const size of [16, 32, 48, 128]) {
   const rel = `icons/icon${size}.png`
   if (!ok(exists(rel), `missing icon ${rel}`)) continue
   const buf = fs.readFileSync(path.join(ROOT, rel))
-  ok(
-    buf.length > 8 && buf[0] === 0x89 && buf.subarray(1, 4).toString() === 'PNG',
-    `${rel} is not a PNG file`,
-  )
+  const isPng = buf.length > 26 && buf[0] === 0x89 && buf.subarray(1, 4).toString() === 'PNG'
+  ok(isPng, `${rel} is not a PNG file`)
+  if (isPng) {
+    const width = buf.readUInt32BE(16)
+    const height = buf.readUInt32BE(20)
+    ok(width === size && height === size, `${rel} must be ${size}x${size} (got ${width}x${height})`)
+    ok(buf[24] === 8 && buf[25] === 6, `${rel} must be 8-bit RGBA (bit depth ${buf[24]}, color type ${buf[25]})`)
+    ok(buf.length > 300, `${rel} looks too small to be a rendered antialiased icon`)
+  }
+}
+ok(exists('icons/icon.svg') && read('icons/icon.svg').includes('<svg'), 'missing vector icon master icons/icon.svg')
+ok(exists('scripts/render-icons.mjs'), 'missing icon rendering script scripts/render-icons.mjs')
+if (exists('package.json')) {
+  try {
+    const pkg = JSON.parse(read('package.json'))
+    ok(pkg.scripts?.icons === 'node scripts/render-icons.mjs', 'package.json must define the icons rendering script')
+  } catch {
+    // JSON validity is reported by the docs section below.
+  }
 }
 
 const vendorRequired = {

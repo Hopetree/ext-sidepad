@@ -9,6 +9,7 @@
     "validate": "node scripts/validate.mjs",
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
+    "icons": "node scripts/render-icons.mjs",
     "check": "npm run validate && npm test"
   },
   "engines": {
