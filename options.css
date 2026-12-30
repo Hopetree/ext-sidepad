@@ -54,6 +54,97 @@ h1 {
   font-weight: 600;
 }
 
+/* Settings tabs */
+
+.settings-tabs {
+  position: sticky;
+  top: 10px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-btn {
+  flex: 1 1 0;
+  min-width: max-content;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+.tab-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tab-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.tab-dot[data-state="synced"] {
+  background: var(--ok);
+}
+
+.tab-dot[data-state="needs_init"],
+.tab-dot[data-state="offline"],
+.tab-dot[data-state="synced_with_errors"],
+.tab-dot[data-state="idle"],
+.tab-dot[data-state="pending"],
+.tab-dot[data-state="syncing"] {
+  background: var(--warning);
+}
+
+.tab-dot[data-state="needs_reauth"],
+.tab-dot[data-state="error"],
+.tab-dot[data-state="permission_denied"] {
+  background: var(--danger);
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
 .sections {
   display: flex;
   flex-direction: column;
@@ -465,6 +556,18 @@ code {
 
   .page-header {
     align-items: flex-start;
+  }
+
+  .settings-tabs {
+    top: 8px;
+    margin-bottom: 12px;
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .tab-btn {
+    padding: 7px 10px;
+    font-size: 12.5px;
   }
 
   .field-grid {

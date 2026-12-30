@@ -21,6 +21,7 @@ let intervalDropdown = null
 const els = {
   versionBadge: document.getElementById('version-badge'),
   syncStateBadge: document.getElementById('sync-state-badge'),
+  syncTabDot: document.getElementById('sync-tab-dot'),
   configForm: document.getElementById('config-form'),
   baseUrl: document.getElementById('base-url'),
   token: document.getElementById('token'),
@@ -60,6 +61,59 @@ const els = {
 const state = {
   snapshot: null,
   formDirty: false,
+}
+
+const TAB_IDS = ['sync', 'backup', 'shortcuts', 'about']
+
+function selectTab(tab, { focus = false, updateHash = true } = {}) {
+  const target = TAB_IDS.includes(tab) ? tab : 'sync'
+  for (const button of document.querySelectorAll('.settings-tabs [role="tab"]')) {
+    const selected = button.dataset.tab === target
+    button.setAttribute('aria-selected', selected ? 'true' : 'false')
+    button.tabIndex = selected ? 0 : -1
+    if (selected && focus) button.focus()
+  }
+  for (const panel of document.querySelectorAll('[data-tab-panel]')) {
+    panel.hidden = panel.dataset.tabPanel !== target
+  }
+  if (updateHash) {
+    try {
+      history.replaceState(null, '', `#${target}`)
+    } catch {
+      // Ignore URL updates in restricted contexts.
+    }
+  }
+}
+
+function setupTabs() {
+  const tablist = document.querySelector('.settings-tabs')
+  if (!tablist) return
+  tablist.addEventListener('click', (event) => {
+    const button = event.target.closest('[role="tab"]')
+    if (!button || !tablist.contains(button)) return
+    selectTab(button.dataset.tab)
+  })
+  tablist.addEventListener('keydown', (event) => {
+    const button = event.target.closest('[role="tab"]')
+    if (!button) return
+    const tabs = [...tablist.querySelectorAll('[role="tab"]')]
+    const current = tabs.indexOf(button)
+    if (current < 0) return
+    let nextIndex = null
+    if (event.key === 'ArrowRight') nextIndex = (current + 1) % tabs.length
+    else if (event.key === 'ArrowLeft') nextIndex = (current - 1 + tabs.length) % tabs.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = tabs.length - 1
+    if (nextIndex === null) return
+    event.preventDefault()
+    selectTab(tabs[nextIndex].dataset.tab, { focus: true })
+  })
+  const initial = location.hash.replace(/^#/, '')
+  selectTab(TAB_IDS.includes(initial) ? initial : 'sync', { updateHash: false })
+  window.addEventListener('hashchange', () => {
+    const tab = location.hash.replace(/^#/, '')
+    selectTab(TAB_IDS.includes(tab) ? tab : 'sync', { updateHash: false })
+  })
 }
 
 const STATE_LABELS = {
@@ -280,6 +334,7 @@ function renderStatus() {
   const key = stateKey(snapshot)
   els.syncStateBadge.dataset.state = key
   els.syncStateBadge.textContent = STATE_LABELS[key] || key
+  if (els.syncTabDot) els.syncTabDot.dataset.state = key
 
   void updateConfigHints()
 
@@ -587,6 +642,7 @@ async function clearConflicts() {
 }
 
 async function exportBackup() {
+  let succeeded = false
   await withButtonBusy(els.exportBackupBtn, async () => {
     const res = await send({ type: MESSAGE.BACKUP_EXPORT })
     const blob = new Blob([res.content], { type: 'application/json' })
@@ -599,7 +655,9 @@ async function exportBackup() {
     anchor.remove()
     setTimeout(() => URL.revokeObjectURL(url), 2000)
     setMessage(els.backupMessage, `已导出备份：${res.filename}`, 'ok')
+    succeeded = true
   })
+  return succeeded
 }
 
 async function importBackupFile(file) {
@@ -667,7 +725,11 @@ els.initMergeBtn.addEventListener('click', () => {
   void withButtonBusy(els.initMergeBtn, () => initializeWithStrategy('merge'))
 })
 els.initServerWinsBtn.addEventListener('click', openServerWinsDialog)
-els.initBackupBtn.addEventListener('click', () => void exportBackup())
+els.initBackupBtn.addEventListener('click', () => {
+  void exportBackup().then((ok) => {
+    if (ok) selectTab('backup')
+  })
+})
 els.serverWinsAck.addEventListener('change', () => {
   els.serverWinsConfirm.disabled = !els.serverWinsAck.checked
 })
@@ -703,6 +765,7 @@ if (typeof chrome.permissions?.onRemoved?.addListener === 'function') {
 
 async function boot() {
   els.versionBadge.textContent = `v${chrome.runtime.getManifest().version}`
+  setupTabs()
   intervalDropdown = createDropdown({
     id: 'interval-dropdown-control',
     block: true,

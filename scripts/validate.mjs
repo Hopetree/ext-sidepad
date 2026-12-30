@@ -196,6 +196,22 @@ if (exists('options.html')) {
     !/<input[^>]*id="interval"/.test(html),
     'options.html sync interval must use the custom dropdown instead of a manual input',
   )
+  ok(html.includes('role="tablist"'), 'options.html must provide a settings tablist')
+  for (const tab of ['sync', 'backup', 'shortcuts', 'about']) {
+    ok(
+      html.includes(`data-tab="${tab}"`) && html.includes(`data-tab-panel="${tab}"`),
+      `options.html must provide the ${tab} tab and panel`,
+    )
+  }
+  ok(
+    (html.match(/role="tab"/g) || []).length === 4 && (html.match(/role="tabpanel"/g) || []).length === 4,
+    'options.html must render four tabs and four tabpanels',
+  )
+  const optionsCss = exists('options.css') ? read('options.css') : ''
+  ok(
+    optionsCss.includes('.settings-tabs') && optionsCss.includes('.tab-btn') && optionsCss.includes('.tab-panel[hidden]'),
+    'options.css must style the settings tabs and hidden panels',
+  )
 }
 if (exists('js/sidepanel.js')) {
   const sidepanel = read('js/sidepanel.js')
@@ -268,6 +284,12 @@ if (exists('js/options.js')) {
   const optionsJs = read('js/options.js')
   ok(optionsJs.includes('requestHostPermission') && optionsJs.includes('chrome.permissions'), 'options.js must request runtime host permission for arbitrary addresses')
   ok(optionsJs.includes('removeHostPermission'), 'options.js must release the previous origin permission after switching addresses')
+  ok(
+    optionsJs.includes('function selectTab') &&
+      optionsJs.includes("event.key === 'ArrowRight'") &&
+      optionsJs.includes('data-tab-panel'),
+    'options.js must implement accessible settings tab switching without removing panels',
+  )
 }
 if (exists('lib/constants.js')) {
   ok(!read('lib/constants.js').includes('DEBOUNCE_MS'), 'lib/constants.js must not define a network sync debounce constant')

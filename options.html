@@ -20,8 +20,67 @@
         <span id="version-badge" class="version-badge">v1.0.0</span>
       </header>
 
+      <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+        <button
+          id="tab-sync"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-sync"
+          tabindex="0"
+          data-tab="sync"
+        >
+          <span id="sync-tab-dot" class="tab-dot" data-state="unconfigured" aria-hidden="true"></span>
+          <span>同步</span>
+        </button>
+        <button
+          id="tab-backup"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-backup"
+          tabindex="-1"
+          data-tab="backup"
+        >
+          <span>数据备份</span>
+        </button>
+        <button
+          id="tab-shortcuts"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-shortcuts"
+          tabindex="-1"
+          data-tab="shortcuts"
+        >
+          <span>快捷键</span>
+        </button>
+        <button
+          id="tab-about"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-about"
+          tabindex="-1"
+          data-tab="about"
+        >
+          <span>关于</span>
+        </button>
+      </nav>
+
       <main class="sections">
-        <section class="card" aria-labelledby="sync-heading">
+        <section
+          id="panel-sync"
+          class="card tab-panel"
+          role="tabpanel"
+          aria-labelledby="sync-heading"
+          tabindex="0"
+          data-tab-panel="sync"
+        >
           <div class="card-header">
             <h2 id="sync-heading">DataRoost 同步</h2>
             <span id="sync-state-badge" class="state-badge" data-state="unconfigured">本地</span>
@@ -132,7 +191,15 @@
           </div>
         </section>
 
-        <section class="card" aria-labelledby="backup-heading">
+        <section
+          id="panel-backup"
+          class="card tab-panel"
+          role="tabpanel"
+          aria-labelledby="backup-heading"
+          tabindex="0"
+          data-tab-panel="backup"
+          hidden
+        >
           <div class="card-header">
             <h2 id="backup-heading">数据备份</h2>
           </div>
@@ -148,7 +215,15 @@
           <p id="backup-message" class="form-message" role="status" aria-live="polite"></p>
         </section>
 
-        <section class="card" aria-labelledby="shortcuts-heading">
+        <section
+          id="panel-shortcuts"
+          class="card tab-panel"
+          role="tabpanel"
+          aria-labelledby="shortcuts-heading"
+          tabindex="0"
+          data-tab-panel="shortcuts"
+          hidden
+        >
           <div class="card-header">
             <h2 id="shortcuts-heading">快捷键与入口</h2>
           </div>
@@ -168,7 +243,15 @@
           </p>
         </section>
 
-        <section class="card" aria-labelledby="about-heading">
+        <section
+          id="panel-about"
+          class="card tab-panel"
+          role="tabpanel"
+          aria-labelledby="about-heading"
+          tabindex="0"
+          data-tab-panel="about"
+          hidden
+        >
           <div class="card-header">
             <h2 id="about-heading">关于与隐私</h2>
           </div>
