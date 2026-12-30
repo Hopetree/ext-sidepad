@@ -131,7 +131,7 @@ npm run icons     # 从 icons/icon.svg 与分尺寸矢量模板重新渲染 16/3
 
 ### 扩展内配置
 
-打开设置页（侧边栏右上角齿轮或扩展管理页的「扩展程序选项」）：
+打开设置页（侧边栏右上角齿轮或扩展管理页的「扩展程序选项」）。设置页按「同步 / 数据备份 / 快捷键 / 关于」四个标签页组织，支持点击与 `←` / `→` / `Home` / `End` 键盘切换，当前标签记录在 URL hash（如 `#backup`）中、刷新后保持；切换标签仅控制面板可见性，不重置表单、不影响后台同步、权限请求、备份导入导出与弹窗流程：
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -312,13 +312,13 @@ npm run package      # 先刷新 dist/ext-sidepad/，再生成 dist/ext-sidepad-
 `.github/workflows/ci.yml`：
 
 - `push`（任意分支）与 `pull_request`：运行 `validate`、单元测试与打包（先生成 `dist/ext-sidepad/`，再生成 `dist/ext-sidepad-<version>.zip`），并上传 artifact `ext-sidepad-extension`（内容为 `dist/ext-sidepad-<version>.zip`）。
-- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.12.1` ↔ `1.12.1`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
+- 推送 `v*` tag：额外校验 tag 与 `manifest.json` 版本一致（例如 `v1.12.2` ↔ `1.12.2`），执行校验/测试/打包后，用 `gh release create` 创建 GitHub Release 并上传 `ext-sidepad-<version>.zip` 作为附件。
 
 发布新版本：
 
 1. 递增 `manifest.json` 的 `version`（唯一版本来源）并更新 `CHANGELOG.md`，运行 `npm run check && npm run package`。
-2. 提交后打 tag 并推送：`git tag v1.12.1 && git push origin v1.12.1`。
-3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.12.1.zip`，解压后在扩展管理页加载解压目录即可。
+2. 提交后打 tag 并推送：`git tag v1.12.2 && git push origin v1.12.2`。
+3. 等待 `CI` 工作流的 `release` 任务完成，在 Releases 下载 `ext-sidepad-1.12.2.zip`，解压后在扩展管理页加载解压目录即可。
 
 ## 设计假设与限制
 
